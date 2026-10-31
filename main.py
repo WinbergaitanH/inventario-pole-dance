@@ -1,4 +1,4 @@
-"""Pole Dance Rojas Sport — panel de inventario, alumnas y finanzas (v12).
+"""Pole Dance Rojas Sport — panel de inventario, alumnas y finanzas (v13).
 
 Variables de entorno (en Render → Environment):
   APP_CLAVE              Clave para entrar a la app (si no existe, la app queda abierta).
@@ -27,6 +27,7 @@ USA_CLOUD = all(CLD)
 # Carpeta "secreta" del Excel en Cloudinary (derivada del API secret: nadie más puede adivinar la ruta)
 EXCEL_CLD = f"polesport/excel/{hashlib.sha1((CLD[2] or '').encode()).hexdigest()[:20]}" if USA_CLOUD else ""
 _cache = {"mtime": None, "data": None}
+CO = dt.timezone(dt.timedelta(hours=-5))  # hora de Colombia (Render trabaja en UTC)
 _estado = {"excel_origen": "local", "excel_fecha": None}
 
 
@@ -110,6 +111,11 @@ def excel_desde_nube():
         if x.ok and x.content[:2] == b"PK":
             with open(EXCEL_PATH, "wb") as f:
                 f.write(x.content)
+            try:  # el archivo queda con la fecha real en que se subió (no la del reinicio)
+                t = dt.datetime.fromisoformat(info["created_at"].replace("Z", "+00:00")).timestamp()
+                os.utime(EXCEL_PATH, (t, t))
+            except Exception:
+                pass
             _estado.update(excel_origen="nube", excel_fecha=info.get("created_at"))
     except Exception as e:  # sin internet o Cloudinary caído: seguimos con el Excel local
         print("No se pudo traer el Excel de Cloudinary:", e)
@@ -120,7 +126,7 @@ async def inicio(app):
     excel_desde_nube()
     yield
 
-app = FastAPI(title="Pole Dance Rojas Sport", version="12.0.0", lifespan=inicio)
+app = FastAPI(title="Pole Dance Rojas Sport", version="13.0.0", lifespan=inicio)
 
 
 # =====================================================================  Clave de acceso
@@ -199,9 +205,10 @@ def leer_excel():
 def datos():
     if not os.path.exists(EXCEL_PATH):
         raise HTTPException(404, "No se encuentra el Excel. Súbelo con el botón ⬆️ Excel.")
-    return JSONResponse({"hojas": leer_excel()})
+    return JSONResponse({"hojas": leer_excel()}, headers=SIN_CACHE)
 
 
+SIN_CACHE = {"Cache-Control": "no-store, max-age=0"}  # el teléfono siempre pide la última versión
 _ping = {}
 
 
@@ -224,9 +231,11 @@ def prueba_nube():
 
 @app.get("/api/estado")
 def estado():
-    return {"memoria": "nube" if USA_CLOUD else "temporal", "clave": bool(CLAVE), "nube": prueba_nube(), **_estado,
-            "excel_modificado": dt.datetime.fromtimestamp(os.path.getmtime(EXCEL_PATH)).strftime("%Y-%m-%d %H:%M")
-            if os.path.exists(EXCEL_PATH) else None}
+    hay = os.path.exists(EXCEL_PATH)
+    return JSONResponse({"memoria": "nube" if USA_CLOUD else "temporal", "clave": bool(CLAVE), "nube": prueba_nube(), **_estado,
+            "version": os.path.getmtime(EXCEL_PATH) if hay else None,
+            "excel_modificado": dt.datetime.fromtimestamp(os.path.getmtime(EXCEL_PATH), CO).strftime("%Y-%m-%d %H:%M")
+            if hay else None}, headers=SIN_CACHE)
 
 
 @app.post("/subir-excel")
@@ -240,10 +249,12 @@ async def subir_excel(archivo: UploadFile = File(...)):
             raise ValueError("no tiene la hoja de Ingresos")
     except Exception as e:
         raise HTTPException(400, f"Ese Excel no se puede leer ({e}).")
-    with open(EXCEL_PATH, "wb") as f:
+    excel_a_nube(data)  # primero la nube: si falla, no se cambia nada y se avisa del error
+    tmp = EXCEL_PATH + ".tmp"
+    with open(tmp, "wb") as f:
         f.write(data)
+    os.replace(tmp, EXCEL_PATH)  # reemplazo de una sola vez: nadie descarga un archivo a medio escribir
     _cache["mtime"] = None
-    excel_a_nube(data)
     _estado.update(excel_origen="nube" if USA_CLOUD else "local", excel_fecha=dt.datetime.now().isoformat())
     return {"ok": True, "guardado_en_nube": USA_CLOUD}
 
@@ -252,7 +263,8 @@ async def subir_excel(archivo: UploadFile = File(...)):
 def descargar_excel():
     if not os.path.exists(EXCEL_PATH):
         raise HTTPException(404, "El Excel no existe")
-    return FileResponse(EXCEL_PATH, filename="Control_Inventario_Pole_Dance.xlsx")
+    fecha = dt.datetime.fromtimestamp(os.path.getmtime(EXCEL_PATH), CO).strftime("%Y-%m-%d_%H%M")
+    return FileResponse(EXCEL_PATH, filename=f"Control_Inventario_Pole_Dance_{fecha}.xlsx", headers=SIN_CACHE)
 
 
 # =====================================================================  Fotos (productos ENT-xxx y alumnas A-xxx)
@@ -431,7 +443,7 @@ def manifest():
 @app.get("/sw.js")
 def sw():
     # Guarda la última versión de la app y de los datos: si no hay internet, abre con lo último que vio.
-    js = """const C='rojas-v20';
+    js = """const C='rojas-v21';
 self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x))))));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
@@ -589,7 +601,8 @@ tbody tr:nth-child(even) td{background:#fafbff}nav button{transition:.2s}nav but
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js');
 const T={resumen:{n:'📊 Resumen'},bal:{n:'💰 Balance'},alumnas:{n:'🎓 Alumnas',kw:'alumnas',req:'Nombre',fc:'Estado',foto:'ID Alumna'},
 ingresos:{n:'🤸 Ingresos',kw:'ingresos',req:'Alumna',fc:'Tipo'},gastos:{n:'💸 Gastos',kw:'gastos',req:'Valor ($)',fc:'Categoría'},
-stock:{n:'👗 Catálogo',kw:'catálogo',req:'Código',fc:'Estado',foto:'Código',orden:['Código','Descripción','Talla','Color','Stock','Estado','Precio venta ($)']},merc:{n:'📦 Mercancía',kw:['mercancia','marcancia'],req:'Código Prenda',fc:'Clasificación',foto:'Código Prenda'},
+stock:{n:'👗 Catálogo',kw:'catálogo',req:'Código',fc:'Estado',foto:'Código',orden:['Código','Descripción','Talla','Color','Stock','Estado','Precio venta ($)']},merc:{n:'📦 Mercancía',ico:'📦',kw:['mercancia','marcancia'],req:'Código Prenda',fc:'Clasificación',foto:'Código Prenda'},
+exist:{n:'🧮 Existencias'},
 activos:{n:'🏢 Activos',kw:'activos',req:'Nombre del Activo',fc:'Estado'},ventas:{n:'🛒 Ventas',kw:'ventas',req:'Código Prenda',fc:'Método Pago'},
 cont:{n:'📑 Contable',kw:'contable'}};
 // Columnas de apoyo del Excel que no se muestran en la app
@@ -642,10 +655,76 @@ ${ms.map(m=>`<div><div class="bb"><i title="${fmt(meses[m].i)}" style="height:${
 <div class="card"><h3>👗 Inventario por estado</h3>${barras(group(st,'Estado'),'stock','Estado')}</div>
 <div class="card"><h3>🏢 Activos por estado</h3>${barras(group(ac,'Estado','Valor Total ($)'),'activos','Estado',1)}</div></div>
 <p class="mu" style="color:#cbd5e1">Toca cualquier tarjeta o barra para ver el detalle filtrado.</p>`}
+// ===== Existencias: entradas (Mercancía) − salidas (Ventas), calculado en la app; no modifica el Excel
+function existencias(){const s=S.ex??={q:'',est:'',tipo:'',ord:'cod',det:''};
+const me=tabla('merc').rows,ve=tabla('ventas').rows,ca=hoja('catálogo')?tabla('stock').rows:[];
+const K=v=>String(v??'').trim().toUpperCase(),m={},malos=[],huer=[];
+me.forEach(r=>{const k=K(r['Código Prenda']);if(!k||k.startsWith('#')){malos.push(r);return}
+const x=m[k]??={'Código':k,Tipo:'',Talla:'',Color:'',Desc:'',ent:0,ven:0,costo:0,pv:0,mov:[]};
+x.Tipo=r.Tipo||x.Tipo;x.Talla=r.Talla||x.Talla;x.Color=r.Color||x.Color;x.Desc=String(r['Descripción']||x.Desc).trim();
+x.ent+=num(r['Cantidad (+)']);x.costo+=num(r['Costo Total ($)']);if(num(r['Precio venta']))x.pv=num(r['Precio venta']);
+x.mov.push({f:r.Fecha,t:'Entrada',id:r['ID Entrada'],c:num(r['Cantidad (+)'])})});
+ve.forEach(r=>{const k=K(r['Código Prenda']);if(!m[k]){huer.push(r);return}m[k].ven+=num(r['Cant. Vendida (-)']);
+m[k].mov.push({f:r.Fecha,t:'Venta',id:r['Ref Venta (Consecutivo)'],c:-num(r['Cant. Vendida (-)'])})});
+const cat={};ca.forEach(r=>cat[K(r['Código'])]=num(r.Stock));
+const L=Object.values(m).map(x=>{const ex=x.ent-x.ven,cu=x.ent?x.costo/x.ent:0;
+return{...x,ex,cu,vc:Math.max(ex,0)*cu,vv:Math.max(ex,0)*x.pv,est:ex<0?'Negativo':ex===0?'Agotado':ex===1?'Última unidad':'Disponible',
+cat:x['Código'] in cat?cat[x['Código']]:null}});
+const nat=(a,b)=>a['Código'].localeCompare(b['Código'],'es',{numeric:true});
+const difs=L.filter(x=>x.cat!=null&&x.cat!==x.ex);
+const tipos=[...new Set(L.map(x=>x.Tipo).filter(Boolean))].sort();
+const pal=norm(s.q).split(/\s+/).filter(Boolean);
+let r=L.filter(x=>(!s.tipo||x.Tipo===s.tipo)&&(!s.est||(s.est==='con'?x.ex>0:s.est==='prob'?(x.ex<0||difs.includes(x)):x.est===s.est))
+&&(!pal.length||pal.every(p=>norm([x['Código'],x.Desc,x.Tipo,x.Talla,x.Color].join(' ')).includes(p))));
+r.sort(s.ord==='ex'?(a,b)=>b.ex-a.ex||nat(a,b):s.ord==='exa'?(a,b)=>a.ex-b.ex||nat(a,b):s.ord==='vv'?(a,b)=>b.vv-a.vv:nat);
+const tot=(a,c)=>a.reduce((t,x)=>t+x[c],0),uds=L.reduce((t,x)=>t+Math.max(x.ex,0),0);
+const B=(v,t)=>`<button class="bt" style="background:${s.est===v?'var(--a)':'#e2e8f0'};color:${s.est===v?'#fff':'var(--tx)'};border:0" onclick="S.ex.est='${v}';pintar()">${t}</button>`;
+const chip=e=>`<span class="chip${e==='Agotado'||e==='Negativo'?' r':e==='Última unidad'?' a':''}">${e}</span>`;
+const fch=v=>v?String(v).slice(0,10):'—';
+const det=x=>`<tr><td colspan="9" style="background:#f8fafc"><b>Movimientos de ${esc(x['Código'])}</b>
+<table style="margin-top:6px"><tr><th>Fecha</th><th>Movimiento</th><th>Ref.</th><th>Cantidad</th><th>Saldo</th></tr>
+${(()=>{let sal=0;return x.mov.slice().sort((a,b)=>String(a.f||'').localeCompare(String(b.f||''))).map(v=>{sal+=v.c;
+return `<tr><td>${fch(v.f)}</td><td>${v.t==='Entrada'?'🟢 Entrada':'🔴 Venta'}</td><td>${esc(v.id)}</td><td>${v.c>0?'+':''}${v.c}</td><td><b>${sal}</b></td></tr>`}).join('')})()}</table></td></tr>`;
+const avisos=[
+malos.length?`<div class="card" style="margin-bottom:12px;border-left:5px solid var(--bad)">⛔ <b>${malos.length}</b> entrada(s) de Mercancía con el código en error (no se cuentan): ${malos.map(x=>esc(x['ID Entrada'])+' · '+esc(x['Descripción'])).join(' — ')}. Revisa esa fila en el Excel.</div>`:'',
+huer.length?`<div class="card" style="margin-bottom:12px;border-left:5px solid var(--bad)">⛔ <b>${huer.length}</b> venta(s) con un código que no existe en Mercancía (no se descuentan): ${huer.map(x=>esc(x['Ref Venta (Consecutivo)'])+' → '+esc(x['Código Prenda'])).join(' — ')}.</div>`:'',
+L.some(x=>x.ex<0)?`<div class="card" style="margin-bottom:12px;border-left:5px solid var(--bad)">⛔ Hay productos con existencia negativa (se vendió más de lo que entró): ${L.filter(x=>x.ex<0).map(x=>esc(x['Código'])).join(', ')}.</div>`:'',
+difs.length?`<div class="card" style="margin-bottom:12px;border-left:5px solid var(--warn)">⚠️ La hoja Catálogo del Excel no coincide con esta cuenta en ${difs.length} producto(s): ${difs.map(x=>esc(x['Código'])+' (Excel '+x.cat+', cuenta '+x.ex+')').join(', ')}. Abre el Excel, guárdalo y vuelve a subirlo.</div>`:''].join('');
+return `<div class="g k">
+<div class="card kpi" onclick="S.ex.est='con';pintar()"><h4>Unidades en existencia</h4><b>${uds}</b><small class="mu">${L.filter(x=>x.ex>0).length} productos con stock</small></div>
+<div class="card kpi"><h4>Entradas / Vendidas</h4><b>${tot(L,'ent')} / ${tot(L,'ven')}</b><small class="mu">unidades en total</small></div>
+<div class="card kpi"><h4>Inventario a costo</h4><b>${fmt(tot(L,'vc'))}</b><small class="mu">lo que te costó lo que queda</small></div>
+<div class="card kpi"><h4>Inventario a precio de venta</h4><b class="pos">${fmt(tot(L,'vv'))}</b><small class="mu">si vendes todo lo que queda</small></div>
+<div class="card kpi" onclick="S.ex.est='Agotado';pintar()"><h4>Agotados / Última unidad</h4><b class="neg">${L.filter(x=>x.ex===0).length} / ${L.filter(x=>x.ex===1).length}</b></div></div>
+${avisos}
+<div class="card"><h3>📦 Existencias por producto <small class="mu">(Entradas de Mercancía − Ventas · toca un producto para ver sus movimientos)</small></h3>
+<div class="tb" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0">
+<input id="qx" placeholder="🔍 Buscar código, descripción, talla, color…" value="${esc(s.q)}" oninput="S.ex.q=this.value;const p=this.selectionStart;pintar();const q=$('#qx');q.focus();q.setSelectionRange(p,p)">
+<select onchange="S.ex.tipo=this.value;pintar()"><option value="">Todos los tipos</option>${tipos.map(t=>`<option ${t===s.tipo?'selected':''}>${esc(t)}</option>`).join('')}</select>
+<select onchange="S.ex.ord=this.value;pintar()">${[['cod','Ordenar por código'],['ex','Más existencia primero'],['exa','Menos existencia primero'],['vv','Mayor valor primero']].map(([v,t])=>`<option value="${v}" ${v===s.ord?'selected':''}>${t}</option>`).join('')}</select></div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${B('','Todos')}${B('con','Con existencia')}${B('Última unidad','Última unidad')}${B('Agotado','Agotados')}${B('prob','Con problema')}</div>
+<p class="mu">${r.length} producto(s) · ${r.reduce((t,x)=>t+Math.max(x.ex,0),0)} unidades</p>
+<div class="tw"><table><thead><tr><th>Código</th><th>Descripción</th><th>Talla</th><th>Color</th><th>Entradas</th><th>Vendidas</th><th>Existencia</th><th>Estado</th><th>Valor venta</th></tr></thead><tbody>
+${r.map(x=>`<tr style="cursor:pointer" data-k="${esc(x['Código'])}" onclick="S.ex.det=S.ex.det===this.dataset.k?'':this.dataset.k;pintar()">
+<td><b>${esc(x['Código'])}</b></td><td>${esc(x.Desc)}</td><td>${esc(x.Talla||'-')}</td><td>${esc(x.Color||'-')}</td>
+<td>${x.ent}</td><td>${x.ven}</td><td><b style="font-size:1.05rem">${x.ex}</b></td><td>${chip(x.est)}</td><td>${fmt(x.vv)}</td></tr>${s.det===x['Código']?det(x):''}`).join('')||'<tr><td colspan="9">Sin productos con ese filtro.</td></tr>'}
+</tbody></table></div></div>`}
+// Las pestañas usan el MISMO nombre de la hoja del Excel; las hojas que no tienen pestaña propia también se muestran
+function nombres(){const usadas=new Set();for(const k of Object.keys(T))if(T[k].libre)delete T[k];
+for(const[k,t]of Object.entries(T)){const kw=k==='bal'?'balance':k==='resumen'||k==='exist'?null:t.kw;if(!kw)continue;
+const ks=(Array.isArray(kw)?kw:[kw]).map(norm),n=Object.keys(D).find(x=>ks.some(y=>norm(x).includes(y)));
+if(n){usadas.add(n);t.n=/^[\x00-\x7FÀ-ÿ]/.test(n)?(t.ico||'📄')+' '+n:n}}
+Object.keys(D).forEach((n,i)=>{if(!usadas.has(n))T['h'+i]={n:/^[\x00-\x7FÀ-ÿ]/.test(n)?'📄 '+n:n,libre:n}})}
+function libre(n){const h=D[n];if(!h)return '<div class="card">Esa hoja ya no está en el Excel.</div>';
+const F=(h.libre?h.filas:[h.cols,...h.filas]).map(f=>f.map(v=>v==null||v==='nan'?'':v));
+const usa=F.length?F[0].map((_,j)=>F.some(f=>f[j]!==''&&f[j]!=null)):[];
+const val=v=>typeof v==='number'?(Math.abs(v)>=1000?Math.round(v).toLocaleString('es-CO'):Math.round(v*100)/100):esc(v);
+return `<div class="card"><h3>${esc(n)} <small class="mu">(tal como está en el Excel · solo lectura)</small></h3><div class="tw"><table><tbody>
+${F.filter(f=>f.some(v=>v!=='')).map(f=>`<tr>${f.map((v,j)=>usa[j]?`<td>${val(v)}</td>`:'').join('')}</tr>`).join('')}</tbody></table></div></div>`}
 function vista(id){const t=T[id],s=S[id]??={q:'',fl:{},mes:'',sc:null,asc:1,n:120,vista:'',panel:false};s.fl??={};
-if(id==='cont')return contable();if(id==='bal')return balance();
+if(id==='exist')return existencias();if(t.libre)return libre(t.libre);if(id==='cont')return contable();if(id==='bal')return balance();
 let {cols,rows}=tabla(id);if(t.orden)cols=[...t.orden.filter(c=>cols.includes(c)),...cols.filter(c=>!t.orden.includes(c))];
-const fcol=cols.find(c=>/^Fecha/i.test(c));
+const fcol=cols.find(c=>/^Fecha/i.test(c)&&!/nacimiento/i.test(c));
 const dinero=cols.filter(c=>/\(\$\)|precio|valor/i.test(c)&&rows.some(x=>typeof x[c]==='number'));
 // cualquier columna con valores repetidos sirve para filtrar (no solo una)
 const filtrables=cols.filter(c=>{const u=new Set(rows.map(x=>x[c]).filter(v=>v!=null&&v!==''));return u.size>1&&u.size<=80&&u.size<rows.length&&!dinero.includes(c)&&c!==fcol});
@@ -860,14 +939,18 @@ $('#main').innerHTML=tab==='resumen'?resumen():vista(tab);$('#nav .on')?.scrollI
 document.querySelectorAll('.chartw').forEach(c=>c.scrollLeft=c.scrollWidth)}
 async function api(u){const r=await fetch(u);if(r.status===401){location.href='/login';throw new Error('Sesión vencida')}
 if(!r.ok)throw new Error((await r.json()).detail);return r.json()}
-async function cargar(){try{D=(await api('/api/datos')).hojas;
+async function cargar(){try{D=(await api('/api/datos')).hojas;nombres();if(!T[tab])tab='resumen';
 try{F=new Map(Object.entries(await api('/api/fotos')))}catch(e){}
-try{const e=await api('/api/estado');$('#salir').hidden=!e.clave;
+try{const e=await api('/api/estado');VER=e.version;$('#salir').hidden=!e.clave;
 $('#mem').innerHTML=e.memoria==='nube'&&e.nube&&!e.nube.ok?`<span class="mem no" title="${esc(e.nube.detalle)}">⚠️ Cloudinary rechaza la clave · cloud: ${esc(e.nube.cloud)} · key termina en ${esc(e.nube.key_final)} · secret de ${e.nube.secret_largo} caracteres, termina en ${esc(e.nube.secret_final)}</span>`
 :e.memoria==='nube'?'<span class="mem ok">☁️ Memoria permanente activa</span>'
 :'<span class="mem no" title="Sin Cloudinary: las fotos y el Excel que subas se borran cuando Render reinicia la app.">⚠️ Memoria temporal</span>';
 $('#sub').textContent='Inventario, alumnas y finanzas · Excel del '+(e.excel_modificado||'—')}catch(e){}
 pintar()}catch(e){$('#main').innerHTML='<div class="card">⚠️ '+esc(e.message)+'</div>'}}
+let VER=null;
+// Si otro teléfono subió un Excel nuevo, esta pantalla se actualiza sola (cada minuto y al volver a abrir la app)
+async function revisar(){if(document.hidden)return;try{const e=await api('/api/estado');if(VER!=null&&e.version!=null&&e.version!==VER){await cargar();toast('🔄 Se cargó el Excel más reciente ('+(e.excel_modificado||'')+')')}}catch(e){}}
+setInterval(revisar,60000);document.addEventListener('visibilitychange',revisar);
 async function subir(f){if(!f)return;toast('Subiendo Excel…',60000);const fd=new FormData();fd.append('archivo',f);
 const r=await fetch('/subir-excel',{method:'POST',body:fd});const j=await r.json().catch(()=>({}));
 if(r.ok){toast(j.guardado_en_nube?'✅ Excel guardado (con respaldo en la nube)':'✅ Excel cargado (memoria temporal)');cargar()}else toast('❌ '+(j.detail||'No se pudo subir el Excel'),6000)}
