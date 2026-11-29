@@ -1,4 +1,4 @@
-"""Pole Dance Rojas Sport — panel de inventario, alumnas y finanzas (v13).
+"""Pole Dance Rojas Sport — panel de inventario, alumnas y finanzas (v14).
 
 Variables de entorno (en Render → Environment):
   APP_CLAVE              Clave para entrar a la app (si no existe, la app queda abierta).
@@ -126,7 +126,7 @@ async def inicio(app):
     excel_desde_nube()
     yield
 
-app = FastAPI(title="Pole Dance Rojas Sport", version="13.0.0", lifespan=inicio)
+app = FastAPI(title="Pole Dance Rojas Sport", version="14.0.0", lifespan=inicio)
 
 
 # =====================================================================  Clave de acceso
@@ -443,7 +443,7 @@ def manifest():
 @app.get("/sw.js")
 def sw():
     # Guarda la última versión de la app y de los datos: si no hay internet, abre con lo último que vio.
-    js = """const C='rojas-v21';
+    js = """const C='rojas-v22';
 self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x))))));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
@@ -590,6 +590,30 @@ tbody tr:nth-child(even) td{background:#fafbff}nav button{transition:.2s}nav but
 .dl .cl{cursor:pointer}.dl .cl:hover{background:#f0fdf4}.dl i{width:12px;height:12px;border-radius:4px}.dl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.ln{stroke-dasharray:none!important;stroke-dashoffset:0!important}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.qw{position:relative;flex:1;min-width:150px;display:flex}.qw input{width:100%;padding-right:42px!important}
+.qclr{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:#e2e8f0;color:#475569;width:30px;height:30px;border-radius:50%;font-weight:800;cursor:pointer;font-size:.85rem}
+.qclr:active{background:#cbd5e1}
+.sec{display:flex;gap:12px;align-items:flex-start;color:#fff;margin:22px 4px 12px}.sec>span{flex:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--p),var(--a));display:grid;place-items:center;font-weight:800}
+.sec h2{font-size:1.1rem}.sec p{color:#cbd5e1;font-size:.85rem;line-height:1.45;margin-top:3px}
+.intro{margin-bottom:6px;line-height:1.5;font-size:.9rem;border-left:5px solid var(--p)}
+.crop{flex-direction:column}.cropw{background:#fff;border-radius:20px;padding:16px;max-width:480px;width:100%;display:flex;flex-direction:column;gap:10px;align-items:center;max-height:96vh;overflow:auto}
+.cropw h3{align-self:flex-start}.cropw .mu{margin:0;align-self:flex-start}
+.cropc{position:relative;border-radius:12px;overflow:hidden;background:#0f172a;line-height:0}.cropc canvas{touch-action:none;cursor:grab;display:block}
+.cropc:after{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(#ffffff55 1px,transparent 1px),linear-gradient(90deg,#ffffff55 1px,transparent 1px);background-size:33.33% 33.33%;border:2px solid #fff;border-radius:12px}
+.zr{width:100%;accent-color:#22a94b}.cropb{display:flex;gap:10px;width:100%}.cropb button{flex:1;padding:13px;border-radius:14px;border:0;font-weight:800;font-size:.95rem;cursor:pointer}
+.cropb .no{background:#e2e8f0;color:var(--tx)}.cropb .ok{background:linear-gradient(135deg,#22a94b,#1e3a8a);color:#fff}
+.chero{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:14px}
+.hc{background:#fff;border-radius:18px;padding:18px;box-shadow:0 10px 30px -8px #0006;border-top:5px solid var(--a);display:flex;flex-direction:column;gap:6px}
+.hc.pos-b{border-top-color:var(--ok)}.hc.neg-b{border-top-color:var(--bad)}.hc.inv-b{border-top-color:#7c3aed}
+.hc .ic{font-size:1.8rem}.hc h4{font-size:.75rem;text-transform:uppercase;letter-spacing:.6px;color:var(--mu)}.hc b{font-size:1.6rem}.hc p{font-size:.84rem;line-height:1.45;color:#334155}
+.mil{position:relative;height:18px;margin-top:4px}.mil span{position:absolute;transform:translateX(-50%);font-size:.7rem;color:var(--mu)}
+.csec{border-top:5px solid var(--a)}.csec .num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#e0e7ff;color:#1e3a8a;font-size:.8rem;margin-right:6px}
+.cexp{background:#f8fafc;border-radius:12px;padding:10px 12px;font-size:.83rem;line-height:1.45;color:#334155;margin:-2px 0 10px}
+.cr{padding:10px 2px;border-bottom:1px solid #f1f5f9}.cr .t{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.cr .t span{font-size:.9rem;font-weight:600}
+.cr .t b{white-space:nowrap}.cr small{display:block;color:var(--mu);font-size:.76rem;margin-top:3px;line-height:1.35}
+.cr i{display:block;height:6px;border-radius:3px;margin-top:6px;background:linear-gradient(90deg,var(--p),var(--a));min-width:2px}.cr i.n{background:linear-gradient(90deg,#fca5a5,#dc2626)}
+.cr.tot{background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:12px;margin-top:8px}.cr.tot span{font-weight:800}.cr.tot b{font-size:1.1rem}
+.glos{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.glos div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;font-size:.82rem;line-height:1.4}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:12px 18px;border-radius:14px;font-size:.9rem;z-index:100;display:none;box-shadow:0 10px 30px #0008}
 </style></head><body><div class="w">
 <header><img src="/icono/192.png?v=3" alt="">
@@ -599,12 +623,14 @@ tbody tr:nth-child(even) td{background:#fafbff}nav button{transition:.2s}nav but
 <nav id="nav"></nav><main id="main"><div class="card">Cargando…</div></main></div><div id="toast"></div>
 <script>
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js');
-const T={resumen:{n:'📊 Resumen'},bal:{n:'💰 Balance'},alumnas:{n:'🎓 Alumnas',kw:'alumnas',req:'Nombre',fc:'Estado',foto:'ID Alumna'},
+const T={resumen:{n:'📊 Resumen y balance'},alumnas:{n:'🎓 Alumnas',kw:'alumnas',req:'Nombre',fc:'Estado',foto:'ID Alumna'},
 ingresos:{n:'🤸 Ingresos',kw:'ingresos',req:'Alumna',fc:'Tipo'},gastos:{n:'💸 Gastos',kw:'gastos',req:'Valor ($)',fc:'Categoría'},
 stock:{n:'👗 Catálogo',kw:'catálogo',req:'Código',fc:'Estado',foto:'Código',orden:['Código','Descripción','Talla','Color','Stock','Estado','Precio venta ($)']},merc:{n:'📦 Mercancía',ico:'📦',kw:['mercancia','marcancia'],req:'Código Prenda',fc:'Clasificación',foto:'Código Prenda'},
 exist:{n:'🧮 Existencias'},
 activos:{n:'🏢 Activos',kw:'activos',req:'Nombre del Activo',fc:'Estado'},ventas:{n:'🛒 Ventas',kw:'ventas',req:'Código Prenda',fc:'Método Pago'},
 cont:{n:'📑 Contable',kw:'contable'}};
+// Hojas del Excel que NO se muestran como pestaña (Balance Mensual ya va dentro de Resumen)
+const SIN_PESTANA=/configuraci|resumen din|dashboard|balance mensual/;
 // Columnas de apoyo del Excel que no se muestran en la app
 const OCULTAS=/^(Prefijo \(auto\)|Clave modelo \(auto\)|Modelo nuevo \(auto\)|N° modelo \(auto\)|Clave \(auto\)|Alumna \(lista, auto\)|Nombre \+ Apellidos \(auto\)|Orden lista \(auto\)|ID Alumna \(auto\))$/;
 let D={},tab='resumen',S={},F=new Map();
@@ -630,31 +656,29 @@ return items.slice(0,8).map(([k,v])=>`<div class="br" onclick="ir('${id}','${col
 <i style="width:${v/mx*45}%"></i><em>${money?fmt(v):v}</em></div>`).join('')||'<p class="mu">Sin datos</p>'}
 function ir(id,col,val){S[id]={q:'',fl:col&&val?{[col]:val}:{},mes:'',sc:null,asc:1,n:120,vista:'',panel:false};tab=id;pintar();scrollTo({top:0,behavior:'smooth'})}
 function resumen(){const al=tabla('alumnas').rows,ing=tabla('ingresos').rows,ga=tabla('gastos').rows,ac=tabla('activos').rows,st=tabla('stock').rows,ve=tabla('ventas').rows;
-const IC=sum(ing,'Total ($)'),IV=sum(ve,'Total Venta ($)'),I=IC+IV,G=sum(ga,'Valor ($)'),nuevas=al.filter(a=>a.Estado==='Nueva').length,rec=al.filter(a=>a.Estado==='Recurrente').length;
-const meses={};ing.forEach(r=>{const m=String(r.Fecha||'').slice(0,7);if(m)(meses[m]??={i:0,g:0}).i+=num(r['Total ($)'])});
-ga.forEach(r=>{const m=String(r.Fecha||'').slice(0,7);if(m)(meses[m]??={i:0,g:0}).g+=num(r['Valor ($)'])});
-ve.forEach(r=>{const m=String(r.Fecha||'').slice(0,7);if(m)(meses[m]??={i:0,g:0}).i+=num(r['Total Venta ($)'])});
+const nuevas=al.filter(a=>a.Estado==='Nueva').length,rec=al.filter(a=>a.Estado==='Recurrente').length;
 const agot=st.filter(x=>x.Estado==='Agotado').length,ult=st.filter(x=>x.Estado==='Última unidad').length;
 const masV={};ve.forEach(r=>{const k=(r['Código Prenda']||'')+' · '+String(r['Descripción']||'').trim();masV[k]=(masV[k]||0)+num(r['Cant. Vendida (-)'])});
-const ms=Object.keys(meses).sort(),mx=Math.max(...ms.map(m=>Math.max(meses[m].i,meses[m].g)),1);
 const sinAsignar=ing.filter(r=>!String(r['ID Alumna (auto)']||'').startsWith('A-')).length;
 const K=(t,v,id,c='',sub='')=>`<div class="card kpi" onclick="ir('${id}')"><h4>${t}</h4><b class="${c}">${v}</b>${sub?`<small class="mu" style="display:block;margin:2px 0 0">${sub}</small>`:''}</div>`;
 const nom=a=>[a.Nombre,a.Apellidos].filter(Boolean).join(' ');
-return `<div class="g k">${K('Ingresos',fmt(I),'ingresos','pos','clases '+fmt(IC)+' · ventas '+fmt(IV))}${K('Gastos',fmt(G),'gastos','neg')}${K('Resultado',fmt(I-G),'cont',I-G>=0?'pos':'neg')}
-${K('Alumnas',al.length,'alumnas')}${K('Nuevas / Recurrentes',nuevas+' / '+rec,'alumnas')}${K('Unidades en stock',sum(st,'Stock'),'stock','',st.length+' productos')}${K('Valor activos',fmt(sum(ac,'Valor Total ($)')),'activos')}</div>
-${agot||ult?`<div class="card" style="margin-bottom:14px;border-left:5px solid var(--bad);cursor:pointer" onclick="ir('stock','Estado','Agotado')">👗 Inventario: <b>${agot}</b> producto(s) agotado(s) y <b>${ult}</b> en su última unidad. Toca para verlos.</div>`:''}
-${sinAsignar?`<div class="card" style="margin-bottom:14px;border-left:5px solid var(--warn)">⚠️ ${sinAsignar} ingreso(s) sin alumna reconocida. Revísalos en el Excel (celda roja en la columna Alumna).</div>`:''}
-<div class="g c2"><div class="card" style="grid-column:1/-1"><h3>📅 Ingresos vs Gastos por mes <small class="mu">(🟢 ingresos · 🔴 gastos)</small></h3><div class="mes">
-${ms.map(m=>`<div><div class="bb"><i title="${fmt(meses[m].i)}" style="height:${meses[m].i/mx*100}%;background:var(--p)"></i><i title="${fmt(meses[m].g)}" style="height:${meses[m].g/mx*100}%;background:var(--bad)"></i></div>${m}</div>`).join('')}</div></div>
-<div class="card"><h3>💸 Gastos por categoría</h3>${barras(group(ga,'Categoría','Valor ($)'),'gastos','Categoría',1)}</div>
-<div class="card"><h3>🤸 Ingresos por tipo</h3>${barras(group(ing,'Tipo','Total ($)'),'ingresos','Tipo',1)}</div>
+const SEC=(n,t,exp)=>`<div class="sec"><span>${n}</span><div><h2>${t}</h2><p>${exp}</p></div></div>`;
+return `<div class="card intro">👋 <b>Aquí está todo el negocio en una sola pantalla.</b> Arriba ves cómo va la plata mes a mes, luego las alumnas y el inventario, y al final de dónde viene y a dónde se va el dinero. <b>Toca cualquier tarjeta, barra o mes</b> para ver el detalle.</div>
+${agot||ult?`<div class="card" style="margin:10px 0;border-left:5px solid var(--bad);cursor:pointer" onclick="ir('stock','Estado','Agotado')">👗 Inventario: <b>${agot}</b> producto(s) agotado(s) y <b>${ult}</b> en su última unidad. Toca para verlos.</div>`:''}
+${sinAsignar?`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ ${sinAsignar} ingreso(s) sin alumna reconocida. Revísalos en el Excel (celda roja en la columna Alumna).</div>`:''}
+${SEC('1','💰 ¿Cómo va la plata?','<b>Entradas</b> = pagos de clases + ventas de mercancía. <b>Gastos</b> = lo que salió (hoja Gastos y compras de mercancía). <b>Balance</b> = entradas − gastos: si es verde, ese mes quedó plata; si es rojo, salió más de lo que entró. La inversión inicial (lo que se puso para abrir) se muestra aparte y no se resta.')}
+${balance()}
+${SEC('2','🎓 Alumnas e inventario','Cuántas alumnas tienes, cuántas llegaron por primera vez (nuevas) y cuántas repiten (recurrentes), qué tienes para vender y cuánto valen los equipos de la academia.')}
+<div class="g k">${K('Alumnas',al.length,'alumnas','','registradas en el Excel')}${K('Nuevas / Recurrentes',nuevas+' / '+rec,'alumnas','','primera vez / repiten')}${K('Unidades en stock',sum(st,'Stock'),'stock','',st.length+' productos')}${K('Valor activos',fmt(sum(ac,'Valor Total ($)')),'activos','','equipos y muebles')}</div>
+${SEC('3','🔎 ¿De dónde viene y a dónde va el dinero?','Cada barra muestra el total acumulado de todos los meses. Sirve para ver qué deja más plata (tipo de clase, método de pago) y en qué se gasta más. Toca una barra para ver los registros.')}
+<div class="g c2"><div class="card"><h3>💸 Gastos por categoría</h3>${barras(group(ga,'Categoría','Valor ($)'),'gastos','Categoría',1)}</div>
+<div class="card"><h3>🤸 Ingresos por tipo de clase</h3>${barras(group(ing,'Tipo','Total ($)'),'ingresos','Tipo',1)}</div>
 <div class="card"><h3>💳 Ingresos por método de pago</h3>${barras(group(ing,'Método de Pago','Total ($)'),'ingresos','Método de Pago',1)}</div>
 <div class="card"><h3>🎓 Alumnas por estado</h3>${barras(group(al.map(a=>({...a,Estado:a.Estado||'Sin pagos'})),'Estado'),'alumnas','Estado')}</div>
 <div class="card"><h3>🏆 Alumnas que más han pagado</h3>${barras(al.map(a=>[nom(a),num(a['Total pagado ($)'])]).sort((a,b)=>b[1]-a[1]),'alumnas','',1)}</div>
 <div class="card"><h3>🛒 Productos más vendidos <small class="mu">(unidades)</small></h3>${barras(Object.entries(masV).sort((a,b)=>b[1]-a[1]),'ventas','',0)}</div>
 <div class="card"><h3>👗 Inventario por estado</h3>${barras(group(st,'Estado'),'stock','Estado')}</div>
-<div class="card"><h3>🏢 Activos por estado</h3>${barras(group(ac,'Estado','Valor Total ($)'),'activos','Estado',1)}</div></div>
-<p class="mu" style="color:#cbd5e1">Toca cualquier tarjeta o barra para ver el detalle filtrado.</p>`}
+<div class="card"><h3>🏢 Activos por estado</h3>${barras(group(ac,'Estado','Valor Total ($)'),'activos','Estado',1)}</div></div>`}
 // ===== Existencias: entradas (Mercancía) − salidas (Ventas), calculado en la app; no modifica el Excel
 function existencias(){const s=S.ex??={q:'',est:'',tipo:'',ord:'cod',det:''};
 const me=tabla('merc').rows,ve=tabla('ventas').rows,ca=hoja('catálogo')?tabla('stock').rows:[];
@@ -699,7 +723,7 @@ return `<div class="g k">
 ${avisos}
 <div class="card"><h3>📦 Existencias por producto <small class="mu">(Entradas de Mercancía − Ventas · toca un producto para ver sus movimientos)</small></h3>
 <div class="tb" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0">
-<input id="qx" placeholder="🔍 Buscar código, descripción, talla, color…" value="${esc(s.q)}" oninput="S.ex.q=this.value;const p=this.selectionStart;pintar();const q=$('#qx');q.focus();q.setSelectionRange(p,p)">
+<span class="qw"><input id="qx" type="text" enterkeyhint="search" autocomplete="off" placeholder="🔍 Buscar código, descripción, talla, color…" value="${esc(s.q)}" oninput="S.ex.q=this.value;const p=this.selectionStart;pintar();const q=$('#qx');q.focus();q.setSelectionRange(p,p)">${s.q?`<button class="qclr" title="Borrar todo" aria-label="Borrar búsqueda" onclick="S.ex.q='';pintar();$('#qx').focus()">✕</button>`:''}</span>
 <select onchange="S.ex.tipo=this.value;pintar()"><option value="">Todos los tipos</option>${tipos.map(t=>`<option ${t===s.tipo?'selected':''}>${esc(t)}</option>`).join('')}</select>
 <select onchange="S.ex.ord=this.value;pintar()">${[['cod','Ordenar por código'],['ex','Más existencia primero'],['exa','Menos existencia primero'],['vv','Mayor valor primero']].map(([v,t])=>`<option value="${v}" ${v===s.ord?'selected':''}>${t}</option>`).join('')}</select></div>
 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${B('','Todos')}${B('con','Con existencia')}${B('Última unidad','Última unidad')}${B('Agotado','Agotados')}${B('prob','Con problema')}</div>
@@ -714,7 +738,7 @@ function nombres(){const usadas=new Set();for(const k of Object.keys(T))if(T[k].
 for(const[k,t]of Object.entries(T)){const kw=k==='bal'?'balance':k==='resumen'||k==='exist'?null:t.kw;if(!kw)continue;
 const ks=(Array.isArray(kw)?kw:[kw]).map(norm),n=Object.keys(D).find(x=>ks.some(y=>norm(x).includes(y)));
 if(n){usadas.add(n);t.n=/^[\x00-\x7FÀ-ÿ]/.test(n)?(t.ico||'📄')+' '+n:n}}
-Object.keys(D).forEach((n,i)=>{if(!usadas.has(n))T['h'+i]={n:/^[\x00-\x7FÀ-ÿ]/.test(n)?'📄 '+n:n,libre:n}})}
+Object.keys(D).forEach((n,i)=>{if(!usadas.has(n)&&!SIN_PESTANA.test(norm(n)))T['h'+i]={n:/^[\x00-\x7FÀ-ÿ]/.test(n)?'📄 '+n:n,libre:n}})}
 function libre(n){const h=D[n];if(!h)return '<div class="card">Esa hoja ya no está en el Excel.</div>';
 const F=(h.libre?h.filas:[h.cols,...h.filas]).map(f=>f.map(v=>v==null||v==='nan'?'':v));
 const usa=F.length?F[0].map((_,j)=>F.some(f=>f[j]!==''&&f[j]!=null)):[];
@@ -722,7 +746,7 @@ const val=v=>typeof v==='number'?(Math.abs(v)>=1000?Math.round(v).toLocaleString
 return `<div class="card"><h3>${esc(n)} <small class="mu">(tal como está en el Excel · solo lectura)</small></h3><div class="tw"><table><tbody>
 ${F.filter(f=>f.some(v=>v!=='')).map(f=>`<tr>${f.map((v,j)=>usa[j]?`<td>${val(v)}</td>`:'').join('')}</tr>`).join('')}</tbody></table></div></div>`}
 function vista(id){const t=T[id],s=S[id]??={q:'',fl:{},mes:'',sc:null,asc:1,n:120,vista:'',panel:false};s.fl??={};
-if(id==='exist')return existencias();if(t.libre)return libre(t.libre);if(id==='cont')return contable();if(id==='bal')return balance();
+if(id==='exist')return existencias();if(t.libre)return libre(t.libre);if(id==='cont')return contable();
 let {cols,rows}=tabla(id);if(t.orden)cols=[...t.orden.filter(c=>cols.includes(c)),...cols.filter(c=>!t.orden.includes(c))];
 const fcol=cols.find(c=>/^Fecha/i.test(c)&&!/nacimiento/i.test(c));
 const dinero=cols.filter(c=>/\(\$\)|precio|valor/i.test(c)&&rows.some(x=>typeof x[c]==='number'));
@@ -753,7 +777,7 @@ const galeria=()=>`<div class="gal">${r.slice(0,s.n).map(x=>{const pid=x[t.foto]
 ${st!=null?`<span class="badge${st<=0?' r':st==1?' a':''}">${st<=0?'Agotado':st+' en stock'}</span>`:''}${pid?`<span class="code">${esc(pid)}</span>`:''}</div>
 <div class="gb"><b>${titulo1(x)}</b><small>${[x.Talla&&x.Talla!=='-'?'Talla '+esc(x.Talla):'',x.Color&&x.Color!=='-'?esc(x.Color):''].filter(Boolean).join(' · ')}</small>
 <div class="gf">${lado(x)||'<span></span>'}${foto(pid,1)}</div></div></div>`}).join('')||'<p class="mu">Sin resultados con estos filtros.</p>'}</div>`;
-return `<div class="card fade"><div class="tb"><input placeholder="🔍 Busca lo que sea: código, nombre, color, talla…" value="${esc(s.q)}" oninput="S['${id}'].q=this.value;S['${id}'].n=120;repintar('${id}')" id="q">
+return `<div class="card fade"><div class="tb"><span class="qw"><input type="text" enterkeyhint="search" autocomplete="off" placeholder="🔍 Busca lo que sea: código, nombre, color, talla…" value="${esc(s.q)}" oninput="S['${id}'].q=this.value;S['${id}'].n=120;repintar('${id}')" id="q">${s.q?`<button class="qclr" title="Borrar todo" aria-label="Borrar búsqueda" onclick="S['${id}'].q='';S['${id}'].n=120;pintar();$('#q').focus()">✕</button>`:''}</span>
 ${meses.length?`<select aria-label="Mes" onchange="S['${id}'].mes=this.value;pintar()"><option value="">📅 Todos los meses</option>${meses.map(m=>`<option value="${m}" ${m===s.mes?'selected':''}>${nomMes(m)}</option>`).join('')}</select>`:''}
 ${filtrables.length?`<button class="seg${s.panel||nAct?' on':''}" onclick="S['${id}'].panel=!S['${id}'].panel;pintar()">⚙️ Filtros${nAct?' ('+nAct+')':''}</button>`:''}</div>
 ${s.panel?`<div class="fpanel">${filtrables.map(sel).join('')}</div>`:''}
@@ -775,7 +799,7 @@ const cmp=v=>{const a=Math.abs(v||0),s=v<0?'-':'';return a>=1e6?s+'$'+(a/1e6).to
 const pctTxt=p=>(p>0?'+':'')+p.toFixed(0)+'%';
 const PAL=['#22a94b','#1e3a8a','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#94a3b8'];
 let _gid=0;
-function irMes(m){tab='bal';S.balm=m;pintar();setTimeout(()=>{const d=document.getElementById('detmes');if(d)d.scrollIntoView({behavior:'smooth',block:'start'})},60)}
+function irMes(m){tab='resumen';S.balm=m;pintar();setTimeout(()=>{const d=document.getElementById('detmes');if(d)d.scrollIntoView({behavior:'smooth',block:'start'})},60)}
 function fil(id,c,v){const s=S[id];s.fl[c]=v;s.n=120;pintar()}
 // Barras dobles entradas/gastos por mes, con balance del mes arriba y 🏆 en el mejor mes
 function combo(L,G,B,click){const n=L.length;if(!n)return '<p class="mu">Sin movimientos con fecha.</p>';
@@ -840,7 +864,7 @@ if(gc)P.push(`<div class="pz"><h3>🍩 Distribución por <select class="gsel" on
 if(tk&&tk!==gc)P.push(`<div class="pz"><h3>🏅 Top por ${esc(titulo(tk))}${md?` <small class="mu">(${esc(titulo(md))})</small>`:''}</h3>${barrasF(group(r,tk,md),id,tk,!!md)}</div>`);
 return `<div class="gv">${P.join('')||'<p class="mu">No hay columnas para graficar.</p>'}</div>`}
 // ---- Balance mes a mes: operativo vs total; la inversión inicial se muestra aparte y no se resta ----
-function balance(){const M={},add=(m,k,v)=>{if(!m||!v)return;(M[m]??={cl:0,ve:0,op:0,rep:0,pre:0,otr:0,inv:0})[k]+=v};
+function datosBal(){const M={},add=(m,k,v)=>{if(!m||!v)return;(M[m]??={cl:0,ve:0,op:0,rep:0,pre:0,otr:0,inv:0})[k]+=v};
 const mes=v=>String(v||'').slice(0,7),INV=/inversi[oó]n inicial/i;
 tabla('ingresos').rows.forEach(r=>add(mes(r.Fecha),'cl',num(r['Total ($)'])));
 tabla('ventas').rows.forEach(r=>add(mes(r.Fecha),'ve',num(r['Total Venta ($)'])));
@@ -848,7 +872,8 @@ tabla('gastos').rows.forEach(r=>{const c=String(r['Clasificación Contable']||''
 tabla('merc').rows.forEach(r=>{const c=String(r['Clasificación']||'');add(mes(r.Fecha),INV.test(c)?'inv':/reposici/i.test(c)?'rep':'otr',num(r['Costo Total ($)']))});
 tabla('activos').rows.forEach(r=>add(mes(r['Fecha Adquisición']),INV.test(String(r['Clasificación']||''))?'inv':'otr',num(r['Valor Total ($)'])));
 const ms=Object.keys(M).sort();let aO=0,aT=0;
-const L=ms.map(m=>{const x=M[m],e=x.cl+x.ve,gO=x.op+x.rep,gT=gO+x.pre+x.otr;aO+=e-gO;aT+=e-gT;return{m,...x,e,gO,gT,bO:e-gO,bT:e-gT,aO,aT}});
+const L=ms.map(m=>{const x=M[m],e=x.cl+x.ve,gO=x.op+x.rep,gT=gO+x.pre+x.otr;aO+=e-gO;aT+=e-gT;return{m,...x,e,gO,gT,bO:e-gO,bT:e-gT,aO,aT}});return L}
+function balance(){const L=datosBal();
 if(!L.length)return '<div class="card">No hay movimientos con fecha.</div>';
 const v=S.balv||'tot',G=v==='op'?'gO':'gT',B=v==='op'?'bO':'bT',A=v==='op'?'aO':'aT',modo=S.balmodo||'g';
 const tot=k=>L.reduce((s,x)=>s+x[k],0),n=L.length,ult=L[n-1],ant=L[n-2],hoy=hoyM(),enCurso=ult.m===hoy;
@@ -878,17 +903,17 @@ ${x.inv?`<small class="mu" style="display:block;margin:8px 0 0">🟣 Inversión 
 else if(modo==='l')cuerpo=`<div class="card"><h3>🧾 Detalle mes a mes</h3><div class="tw"><table class="bal"><thead><tr><th>Mes</th><th class="e">Entradas</th><th>Gastos operativos</th><th>Reposición mercancía</th><th>Gastos preoperativos</th><th>Otros</th><th class="s">Total gastos</th><th class="iv">Inversión inicial</th><th class="b">Balance operativo</th><th class="b">Balance total</th><th>Acum. operativo</th><th>Acum. total</th></tr></thead>
 <tbody>${L.map(x=>`<tr style="cursor:pointer" onclick="irMes('${x.m}')"><td><b>${mesC(x.m)}</b></td><td class="e">${fmt(x.e)}</td><td>${fmt(x.op)}</td><td>${fmt(x.rep)}</td><td>${fmt(x.pre)}</td><td>${fmt(x.otr)}</td><td class="s">${fmt(x.gT)}</td><td class="iv">${fmt(x.inv)}</td><td class="b ${x.bO<0?'neg':'pos'}">${fmt(x.bO)}</td><td class="b ${x.bT<0?'neg':'pos'}">${fmt(x.bT)}</td><td class="${x.aO<0?'neg':'pos'}">${fmt(x.aO)}</td><td class="${x.aT<0?'neg':'pos'}">${fmt(x.aT)}</td></tr>`).join('')}
 <tr class="tt"><td>Total</td><td class="e">${fmt(tot('e'))}</td><td>${fmt(tot('op'))}</td><td>${fmt(tot('rep'))}</td><td>${fmt(tot('pre'))}</td><td>${fmt(tot('otr'))}</td><td class="s">${fmt(tot('gT'))}</td><td class="iv">${fmt(tot('inv'))}</td><td class="${tot('bO')<0?'neg':'pos'}">${fmt(tot('bO'))}</td><td class="${tot('bT')<0?'neg':'pos'}">${fmt(tot('bT'))}</td><td></td><td></td></tr></tbody></table></div></div>`;
-else cuerpo=`<div class="card" style="margin-bottom:14px"><h3>📊 Entradas vs ${v==='op'?'gastos operativos':'gastos totales'} <small class="mu">(toca un mes para ver el detalle)</small></h3>${combo(L,G,B,'irMes')}</div>
-<div class="card" style="margin-bottom:14px"><h3>📈 Acumulado ${v==='op'?'operativo':'total'} <small class="mu">(cuánto llevas sumado mes a mes)</small></h3>${acumulado(L,A)}</div>
+else cuerpo=`<div class="card" style="margin-bottom:14px"><h3>📊 Entradas vs ${v==='op'?'gastos operativos':'gastos totales'} <small class="mu">(barra verde = lo que entró, roja = lo que salió, arriba el resultado del mes · toca un mes para ver el detalle)</small></h3>${combo(L,G,B,'irMes')}</div>
+<div class="card" style="margin-bottom:14px"><h3>📈 Acumulado ${v==='op'?'operativo':'total'} <small class="mu">(lo que llevas sumado mes a mes: si la línea sube, el negocio va acumulando plata; si baja, se está gastando más de lo que entra)</small></h3>${acumulado(L,A)}</div>
 <div class="card" style="margin-bottom:14px"><h3>🎯 Metas y logros</h3>${inv>0?`<p class="mu" style="margin:0 0 6px">Recuperación de la inversión inicial (${fmt(inv)}) con el acumulado operativo</p><div class="rec"><i style="width:${rec}%"></i><b>${rec.toFixed(1)}%</b></div>`:''}
 <div class="logros"><div><span>✅</span><b>${pos} de ${n}</b><small>meses en positivo</small></div><div><span>🔥</span><b>${racha}</b><small>${racha===1?'mes seguido':'meses seguidos'} en positivo</small></div><div><span>📊</span><b>${fmt(tot(B)/n)}</b><small>balance promedio por mes</small></div><div><span>💰</span><b>${fmt(bestE.e)}</b><small>récord de entradas (${mesC(bestE.m)})</small></div></div></div>`;
 return `<div class="card" style="margin-bottom:14px"><div class="ctl"><b>Ver el balance con:</b>${btn('op','Solo gastos operativos')}${btn('tot','Gastos totales')}<span class="sp"></span><span class="segs">${vb('g','📊 Gráfico')}${vb('t','▦ Tarjetas')}${vb('l','☰ Tabla')}</span></div>
-<p class="mu" style="margin-bottom:0">En ninguno se resta la inversión inicial.</p></div>
+<p class="mu" style="margin-bottom:0;line-height:1.5"><b>Solo gastos operativos</b> = lo del día a día (gastos marcados "Operativo" + reposición de mercancía): dice si la academia se sostiene sola. <b>Gastos totales</b> = suma también los preoperativos y otros. En ninguno se resta la inversión inicial.</p></div>
 <div class="motiva">${msj.map(([e,t],i)=>`<div style="animation-delay:${i*70}ms"><span>${e}</span><p>${t}</p></div>`).join('')}</div>
 <div class="g k">${K('Entradas',fmt(tot('e')),'pos','clases + ventas')}${K(v==='op'?'Gastos operativos':'Gastos totales',fmt(tot(G)),'neg',v==='op'?'operativos + reposición':'operativos + preoperativos + otros')}
 ${K('Balance '+(v==='op'?'operativo':'total'),fmt(tot(B)),tot(B)<0?'neg':'pos','acumulado hasta hoy')}${K('Meses en positivo',pos+' de '+n,pos*2>=n?'pos':'neg',racha>1?'🔥 racha de '+racha:'')}${K('Inversión inicial',fmt(inv),'','aparte: no se resta')}</div>
 ${cuerpo}
-<p class="mu" style="color:#cbd5e1"><b>Balance operativo</b> = entradas − gastos operativos − reposición de mercancía. <b>Balance total</b> = entradas − todos los gastos (operativos, preoperativos y otros). Lo marcado <b>"Inversión Inicial"</b> en Gastos, Activos o Mercancía va aparte y no se resta. Toca un mes para ver su detalle.</p>
+
 ${S.balm?`<div id="detmes"><div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="bt" onclick="S.balm='';pintar()">✕ Cerrar detalle de ${mesL(S.balm)}</button></div>${detalleMes(S.balm)}</div>`:''}`}
 function detalleMes(m){const NM=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+m.slice(5,7)-1]+' '+m.slice(0,4);
 const f=r=>String(r.Fecha||r['Fecha Adquisición']||'').startsWith(m),INV=/inversi[oó]n inicial/i;
@@ -901,7 +926,7 @@ const entradas=[...group(ing,'Tipo','Total ($)').map(([k,v])=>['Clases: '+k,v]),
 const lista=(it,c)=>{it=it.sort((a,b)=>b[1]-a[1]);const mx=Math.max(...it.map(i=>i[1]),1);return it.map(([k,v])=>`<div class="br" style="cursor:default"><span title="${esc(k)}">${esc(k)}</span><i style="width:${v/mx*45}%;background:${c}"></i><em>${fmt(v)}</em></div>`).join('')||'<p class="mu">Sin movimientos</p>'};
 return `<div class="g c2" style="margin-top:14px"><div class="card"><h3>🟢 Qué entró en ${NM}</h3>${lista(entradas,'var(--p)')}</div><div class="card"><h3>🔴 Gastos de ${NM} <small class="mu">(op. = operativo · preop. = preoperativo)</small></h3>${lista(gastos,'var(--bad)')}</div>
 ${invI.length?`<div class="card"><h3>🟣 Inversión inicial de ${NM} <small class="mu">(no se resta)</small></h3>${lista(invI,'#7c3aed')}</div>`:''}</div>`}
-// ---- Contable: tarjetas por sección, cifra a la derecha y explicación en gris debajo ----
+// ---- Contable (v14): explicado en palabras sencillas; los números salen tal cual de la hoja Resumen Contable ----
 function contable(){const h=hoja('contable');if(!h)return '<div class="card">No hay hoja contable.</div>';
 const secs=[];let intro='',cur=null;const val={};
 h.filas.forEach(f=>{const t=String(f[0]??'').trim(),n=f.find(x=>typeof x==='number'),nota=String(f.slice(1).find(x=>typeof x==='string')||'').replace(/^←\s*/,'');
@@ -911,16 +936,36 @@ h.filas.forEach(f=>{const t=String(f[0]??'').trim(),n=f.find(x=>typeof x==='numb
  val[t]=n;(cur??=(secs.push({t:'',sub:'',rows:[]}),secs[secs.length-1])).rows.push({t,n,nota,tot:/^[A-ZÁÉÍÓÚÑ\/ ]{6,}/.test(t)})});
 const busca=re=>{const k=Object.keys(val).find(k=>re.test(k));return k?val[k]:0};
 const util=busca(/^UTILIDAD/),inv=busca(/^TOTAL INVERTIDO/),bal=busca(/^BALANCE NETO/);
-const pct=inv>0?Math.max(0,Math.min(100,util/inv*100)):0,cls=v=>v<0?'neg':'pos';
-const K=(t,v,sub,c)=>`<div class="card kpi" style="cursor:default"><h4>${t}</h4><b class="${c}">${fmt(v)}</b><small class="mu">${sub}</small></div>`;
-const icon=['💼','🏗️','⚖️'];
-return `<div class="g k">${K('Utilidad operativa',util,'el día a día',cls(util))}${K('Invertido para abrir',inv,'por recuperar','')}${K('Balance neto',bal,'caja real hasta hoy',cls(bal))}</div>
-${inv>0?`<div class="card" style="margin-bottom:14px"><h3>🎯 Recuperación de la inversión</h3>
-<div class="prog"><i style="width:${pct}%"></i></div>
-<p class="mu">Con la utilidad operativa actual llevas <b>${pct.toFixed(1)}%</b> recuperado de ${fmt(inv)}.${util>0&&pct<100?` Te faltan <b>${fmt(inv-util)}</b>.`:''}</p></div>`:''}
-<div class="g c2">${secs.map((s,i)=>`<div class="card cont"><h3>${icon[i]||'📑'} ${esc(s.t[0]+s.t.slice(1).toLowerCase())}</h3>${s.sub?`<p class="mu" style="margin-top:-8px">${esc(s.sub)}</p>`:''}
-${s.rows.map(r=>`<div class="ln${r.tot?' tot':''}"><div><span>${esc(r.tot?r.t.replace(/^[^(]+/,x=>x[0]+x.slice(1).toLowerCase()):r.t)}</span>${r.nota&&!r.tot?`<small>${esc(r.nota)}</small>`:''}</div>
-<b class="${r.n<0?'neg':r.tot?'':''}">${fmt(r.n)}</b></div>${r.nota&&r.tot?`<small class="nt">${esc(r.nota)}</small>`:''}`).join('')}</div>`).join('')}</div>
+const pct=inv>0?Math.max(0,Math.min(100,util/inv*100)):0;
+// ritmo mensual calculado en la app (Ingresos, Ventas, Gastos, Mercancía), solo para estimar
+const L=datosBal(),cerr=L.filter(x=>x.m!==hoyM()),base=cerr.length?cerr:L,prom=base.length?base.reduce((s,x)=>s+x.bO,0)/base.length:0;
+const falta=inv-util,meses=inv>0&&falta>0&&prom>0?Math.ceil(falta/prom):null;
+const cap=s=>s?s[0]+s.slice(1).toLowerCase():'';
+const EXP=t=>/operativ/i.test(t)?'📌 <b>El día a día.</b> Lo que entra por clases y ventas menos lo que cuesta mantener la academia funcionando (arriendo, servicios, pagos, mercancía que se repone). Si el total es positivo, la academia se sostiene sola.'
+ :/inversi|invert|apertura|inicial/i.test(t)?'📌 <b>Lo que se puso para abrir.</b> Equipos, adecuaciones, mercancía inicial y gastos antes de arrancar. No es una pérdida: es la plata que la academia tiene que devolver con su utilidad.'
+ :/balance|neto|caja|resultado/i.test(t)?'📌 <b>Todo junto.</b> Combina lo ganado en la operación con lo invertido. Muestra cuánta plata real hay hoy frente a todo lo que se ha puesto.':'';
+const fila=(r,mx)=>`<div class="cr${r.tot?' tot':''}"><div class="t"><span>${esc(r.tot?r.t.replace(/^[^(]+/,x=>cap(x)):r.t)}</span><b class="${r.n<0?'neg':''}">${fmt(r.n)}</b></div>
+${r.nota?`<small>${esc(r.nota)}</small>`:''}${r.tot?'':`<i class="${r.n<0?'n':''}" style="width:${Math.abs(r.n)/mx*100}%"></i>`}</div>`;
+return `<div class="card intro">📑 <b>Resumen contable explicado.</b> Responde tres preguntas: ¿la academia gana plata en el día a día?, ¿cuánto se invirtió para abrirla? y ¿cuánto falta para recuperarlo? Los valores salen tal cual de la hoja <b>${esc(Object.keys(D).find(n=>norm(n).includes('contable'))||'Resumen Contable')}</b> del Excel.</div>
+<div class="chero" style="margin-top:12px">
+<div class="hc ${util<0?'neg-b':'pos-b'}"><span class="ic">💼</span><h4>Utilidad operativa</h4><b class="${util<0?'neg':'pos'}">${fmt(util)}</b><p>${util>=0?'Lo que queda después de pagar los gastos del día a día. <b>Es positivo:</b> la operación deja plata.':'Los gastos del día a día son mayores que lo que entra. <b>Hay que subir entradas o bajar gastos.</b>'}</p></div>
+<div class="hc inv-b"><span class="ic">🏗️</span><h4>Invertido para abrir</h4><b>${fmt(inv)}</b><p>Lo que se puso para arrancar la academia. Se va recuperando con la utilidad operativa.</p></div>
+<div class="hc ${bal<0?'neg-b':'pos-b'}"><span class="ic">⚖️</span><h4>Balance neto</h4><b class="${bal<0?'neg':'pos'}">${fmt(bal)}</b><p>${bal<0?'Negativo = todavía no se ha recuperado todo lo invertido. Es normal en un negocio que está empezando.':'Positivo = ya se recuperó lo invertido y lo que hay es ganancia.'}</p></div></div>
+${inv>0?`<div class="card" style="margin-bottom:14px"><h3>🎯 ¿Cuánto llevas recuperado de la inversión?</h3>
+<div class="rec"><i style="width:${pct}%"></i><b>${pct.toFixed(1)}%</b></div>
+<div class="mil">${[0,25,50,75,100].map(p=>`<span style="left:${p}%">${p}%</span>`).join('')}</div>
+<p style="margin-top:8px;line-height:1.5;font-size:.88rem">${pct>=100?'🎉 <b>¡Ya se recuperó toda la inversión!</b> Desde aquí la utilidad es ganancia.':`Con la utilidad operativa de ${fmt(util)} llevas <b>${pct.toFixed(1)}%</b> de ${fmt(inv)}. Te faltan <b>${fmt(falta)}</b>.`}</p>
+${meses?`<p class="mu" style="line-height:1.45">⏳ Al ritmo promedio de ${fmt(prom)} de balance operativo por mes (calculado en la app con Ingresos, Ventas, Gastos y Mercancía${cerr.length<L.length?', sin contar el mes en curso':''}), faltarían unos <b>${meses} ${meses===1?'mes':'meses'}</b>. Es solo una estimación.</p>`:''}</div>`:''}
+<div class="g c2">${secs.map((s,i)=>{const mx=Math.max(...s.rows.filter(r=>!r.tot).map(r=>Math.abs(r.n)),1),e=EXP(s.t+' '+s.sub);
+return `<div class="card csec"><h3><span class="num">${i+1}</span>${esc(cap(s.t))||'Detalle'}</h3>${s.sub?`<p class="mu" style="margin-top:-6px">${esc(s.sub)}</p>`:''}${e?`<div class="cexp">${e}</div>`:''}
+${s.rows.map(r=>fila(r,mx)).join('')}</div>`}).join('')}</div>
+<div class="card" style="margin-top:14px"><h3>📘 ¿Qué significa cada palabra?</h3><div class="glos">
+<div><b>Operativo:</b> gasto del día a día que se repite (arriendo, servicios, pagos, reposición de mercancía).</div>
+<div><b>Preoperativo:</b> gasto que se hizo antes de abrir o para poder abrir, que no se repite cada mes.</div>
+<div><b>Inversión inicial:</b> lo que se compró para arrancar (equipos, adecuaciones, mercancía inicial). Se recupera con el tiempo.</div>
+<div><b>Utilidad:</b> lo que queda cuando a lo que entra le restas lo que sale.</div>
+<div><b>Balance neto:</b> el resultado de juntar la utilidad con lo invertido; dice si ya se recuperó la plata puesta.</div>
+<div><b>Barras:</b> el tamaño compara cada valor con el más grande de su sección; en rojo los negativos.</div></div></div>
 ${intro?`<p class="mu" style="color:#cbd5e1">ℹ️ ${esc(intro)}</p>`:''}`}
 const foto=(id,mini)=>!id?'':`<span class="fbt">${!mini&&F.has(id)?`<img class="av" loading="lazy" src="/foto/${id}?w=120&v=${F.get(id)}" onclick="zoom('${id}')">`:''}
 <label class="chip cam" title="Tomar foto con la cámara">📸<input type="file" accept="image/*" capture="environment" hidden onchange="subirFoto('${id}',this.files[0])"></label>
@@ -928,8 +973,45 @@ const foto=(id,mini)=>!id?'':`<span class="fbt">${!mini&&F.has(id)?`<img class="
 ${F.has(id)?`<span class="chip r" title="Borrar foto" onclick="borrarFoto('${id}')">✕</span>`:''}</span>`;
 function zoom(id,tit=''){const d=document.createElement('div');d.className='lb';
 d.innerHTML=`<figure><img src="/foto/${id}?v=${F.get(id)}"><figcaption><b>${esc(id)}</b> ${esc(tit)}</figcaption></figure><button aria-label="Cerrar">✕</button>`;d.onclick=()=>d.remove();document.body.appendChild(d)}
-async function subirFoto(id,f){if(!f)return;const o=document.createElement('div');o.className='lb';o.innerHTML='<div class="sub"><i></i>Subiendo foto…</div>';document.body.appendChild(o);
-try{const fd=new FormData();fd.append('archivo',f);const r=await fetch('/fotos/'+id,{method:'POST',body:fd});const j=await r.json().catch(()=>({}));
+// ---- Recortar foto antes de subirla (v14): mover con el dedo, pellizcar o barra para acercar, girar y elegir forma ----
+function recortar(file){return new Promise(fin=>{const url=URL.createObjectURL(file),img=new Image();
+img.onerror=()=>{URL.revokeObjectURL(url);toast('❌ No se pudo abrir esa imagen');fin(null)};
+img.onload=()=>{const o=document.createElement('div');o.className='lb crop';o.dataset.cancel='1';
+o.innerHTML=`<div class="cropw"><h3>✂️ Recorta la foto</h3><p class="mu">Mueve la foto con el dedo · pellizca o usa la barra para acercar</p>
+<div class="cropc"><canvas></canvas></div><input class="zr" type="range" min="1" max="6" step="0.01" value="1" aria-label="Acercar">
+<div class="segs"><button class="seg sm on" data-ar="1">◻️ Cuadrada</button><button class="seg sm" data-ar="0.75">▯ Vertical</button><button class="seg sm" data-ar="1.3333">▭ Horizontal</button><button class="seg sm" data-rot="1">⟳ Girar</button></div>
+<div class="cropb"><button class="no">Cancelar</button><button class="ok">✅ Usar foto</button></div></div>`;
+document.body.appendChild(o);
+const cv=o.querySelector('canvas'),ctx=cv.getContext('2d'),zr=o.querySelector('.zr'),dpr=Math.min(devicePixelRatio||1,2);
+let ar=1,rot=0,z=1,px=0,py=0,W=0,H=0;
+const dims=()=>rot%2?[img.height,img.width]:[img.width,img.height];
+const base=(w,h)=>{const[iw,ih]=dims();return Math.max(w/iw,h/ih)};
+const fija=()=>{const[iw,ih]=dims(),sc=base(W,H)*z,hw=W/2/sc,hh=H/2/sc;px=Math.min(Math.max(px,hw),iw-hw);py=Math.min(Math.max(py,hh),ih-hh)};
+const dibuja=(c,w,h,k)=>{const sc=base(w,h)*z,[iw,ih]=dims();c.setTransform(k,0,0,k,0,0);c.fillStyle='#0f172a';c.fillRect(0,0,w,h);
+ c.translate(w/2,h/2);c.scale(sc,sc);c.translate(-px,-py);c.translate(iw/2,ih/2);c.rotate(rot*Math.PI/2);c.drawImage(img,-img.width/2,-img.height/2)};
+const tam=()=>{W=Math.min(innerWidth-56,440);H=W/ar;const mh=innerHeight*.5;if(H>mh){H=mh;W=H*ar}
+ cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';fija();dibuja(ctx,W,H,dpr)};
+const centra=()=>{const[iw,ih]=dims();px=iw/2;py=ih/2};
+centra();tam();
+const pin=new Map();let d0=0,z0=1;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pin.set(e.pointerId,[e.clientX,e.clientY]);if(pin.size===2){const[a,b]=[...pin.values()];d0=Math.hypot(a[0]-b[0],a[1]-b[1]);z0=z}};
+cv.onpointermove=e=>{if(!pin.has(e.pointerId))return;const prev=pin.get(e.pointerId);pin.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pin.size===1){const sc=base(W,H)*z;px-=(e.clientX-prev[0])/sc;py-=(e.clientY-prev[1])/sc}
+ else if(pin.size===2&&d0){const[a,b]=[...pin.values()];z=Math.min(6,Math.max(1,z0*Math.hypot(a[0]-b[0],a[1]-b[1])/d0));zr.value=z}
+ fija();dibuja(ctx,W,H,dpr)};
+cv.onpointerup=cv.onpointercancel=e=>{pin.delete(e.pointerId);d0=0};
+cv.onwheel=e=>{e.preventDefault();z=Math.min(6,Math.max(1,z*(e.deltaY<0?1.1:.9)));zr.value=z;fija();dibuja(ctx,W,H,dpr)};
+zr.oninput=()=>{z=+zr.value;fija();dibuja(ctx,W,H,dpr)};
+o.querySelectorAll('[data-ar]').forEach(b=>b.onclick=()=>{ar=+b.dataset.ar;o.querySelectorAll('[data-ar]').forEach(x=>x.classList.toggle('on',x===b));tam()});
+o.querySelector('[data-rot]').onclick=()=>{rot=(rot+1)%4;z=1;zr.value=1;centra();tam()};
+const cerrar=v=>{o.remove();URL.revokeObjectURL(url);fin(v)};
+o._cancelar=()=>cerrar(null);
+o.querySelector('.no').onclick=()=>cerrar(null);
+o.querySelector('.ok').onclick=()=>{const ow=ar>=1?1200:Math.round(1200*ar),oh=Math.round(ow/ar),c2=document.createElement('canvas');c2.width=ow;c2.height=oh;
+ dibuja(c2.getContext('2d'),ow,oh,1);c2.toBlob(b=>cerrar(b),'image/jpeg',.9)}}
+img.src=url})}
+async function subirFoto(id,f){if(!f)return;const bl=await recortar(f);if(!bl)return;const o=document.createElement('div');o.className='lb';o.innerHTML='<div class="sub"><i></i>Subiendo foto…</div>';document.body.appendChild(o);
+try{const fd=new FormData();fd.append('archivo',bl,id+'.jpg');const r=await fetch('/fotos/'+id,{method:'POST',body:fd});const j=await r.json().catch(()=>({}));
 if(r.ok){F.set(id,j.v);pintar();toast('✅ Foto guardada')}else toast('❌ '+(j.detail||'No se pudo subir la foto'),6000)}catch(e){toast('❌ Sin conexión: intenta de nuevo')}finally{o.remove()}}
 async function borrarFoto(id){if(!confirm('¿Borrar esta foto?'))return;const r=await fetch('/fotos/'+id,{method:'DELETE'});if(r.ok){F.delete(id);pintar()}}
 function orden(id,c){const s=S[id];s.asc=s.sc===c?-s.asc:1;s.sc=c;pintar()}
@@ -965,6 +1047,14 @@ const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;ba
 d.innerHTML=`<div class="card" style="max-width:420px;width:100%"><h3>📲 Instalar en iPhone</h3>
 <p style="margin:10px 0;line-height:1.6">1. Abre esta página en <b>Safari</b>.<br>2. Toca el botón <b>Compartir</b> (cuadro con flecha ⬆️).<br>3. Elige <b>"Agregar a pantalla de inicio"</b> y luego <b>Agregar</b>.</p>
 <button class="more" onclick="this.closest('div[style]').remove()">Entendido</button></div>`;document.body.appendChild(d)}
+// ---- Botón "atrás" del celular (v14): primero cierra ventanas abiertas; si no hay, pregunta antes de salir ----
+let trampa=false;
+function armar(){if(!trampa){history.pushState({app:1},'');trampa=true}}
+addEventListener('pointerdown',armar,true);addEventListener('keydown',armar,true);
+addEventListener('popstate',()=>{trampa=false;const m=[...document.querySelectorAll('.lb')].pop();
+ if(m){m._cancelar?m._cancelar():m.remove();armar();return}
+ if(confirm('¿Seguro que quieres salir de la app?')){history.back();setTimeout(()=>{try{window.close()}catch(e){}},300)}else armar()});
+document.getElementById('salir').onclick=e=>{if(!confirm('¿Cerrar sesión? Tendrás que volver a escribir la clave.'))e.preventDefault()};
 cargar();
 </script></body></html>'''
 
