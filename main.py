@@ -752,6 +752,8 @@ td.vac{background:#fef9c3!important}td[contenteditable]{outline:none;min-width:7
 .eqc{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:10px;align-items:stretch;margin-bottom:12px}
 .eqo{display:grid;place-items:center;color:#fff;font-size:2rem;font-weight:800}
 @media (max-width:760px){.eqc{grid-template-columns:1fr}.eqo{font-size:1.6rem;line-height:1}}
+.ck{cursor:pointer;transition:.2s}.hc.ck:hover,.chip.ck:hover{transform:translateY(-2px);box-shadow:0 12px 26px -12px #1e3a8a88}.vd{display:block;margin-top:auto;padding-top:4px;color:var(--a);font-weight:700;font-size:.75rem}
+.kpi:after{content:'Ver detalle ›';display:block;margin-top:6px;color:var(--a);font-weight:700;font-size:.68rem}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:12px 18px;border-radius:14px;font-size:.9rem;z-index:100;display:none;box-shadow:0 10px 30px #0008}
 </style></head><body><div class="w">
 <header><img src="/icono/192.png?v=3" alt="">
@@ -799,6 +801,7 @@ const agot=st.filter(x=>x.Estado==='Agotado').length,ult=st.filter(x=>x.Estado==
 const masV={};ve.forEach(r=>{const k=(r['Código Prenda']||'')+' · '+String(r['Descripción']||'').trim();masV[k]=(masV[k]||0)+num(r['Cant. Vendida (-)'])});
 const sinAsignar=ing.filter(r=>!String(r['ID Alumna (auto)']||'').startsWith('A-')).length;
 const K=(t,v,id,c='',sub='')=>`<div class="card kpi" onclick="ir('${id}')"><h4>${t}</h4><b class="${c}">${v}</b>${sub?`<small class="mu" style="display:block;margin:2px 0 0">${sub}</small>`:''}</div>`;
+const KD=(t,v,k,c='',sub='')=>`<div class="card kpi" onclick="detalle('${k}')"><h4>${t}</h4><b class="${c}">${v}</b>${sub?`<small class="mu" style="display:block;margin:2px 0 0">${sub}</small>`:''}</div>`;
 const nom=a=>[a.Nombre,a.Apellidos].filter(Boolean).join(' ');
 const SEC=(n,t,exp)=>`<div class="sec"><span>${n}</span><div><h2>${t}</h2><p>${exp}</p></div></div>`;
 return `<div class="card intro">👋 <b>Aquí está todo el negocio en una sola pantalla.</b> Arriba ves cómo va la plata mes a mes, luego las alumnas y el inventario, y al final de dónde viene y a dónde se va el dinero. <b>Toca cualquier tarjeta, barra o mes</b> para ver el detalle.<div style="margin-top:10px"><button class="seg on" onclick="compartirMes()">📤 Compartir resumen del mes</button> <button class="seg" onclick="tab='seg';pintar()">📲 ¿Quién falta por pagar?</button></div></div>
@@ -808,7 +811,7 @@ ${sinAsignar?`<div class="card" style="margin:10px 0;border-left:5px solid var(-
 ${SEC('1','💰 ¿Cómo va la plata?','<b>Gastos desde que opera</b> = gastos operativos + <b>reposición de stock</b> + otros. La <b>mercancía inicial</b> es inversión inicial. Abajo está el detalle de la ropa: cuánto dejaron de verdad las prendas y cuánta plata hay en prendas sin vender. <b>Entradas</b> = pagos de clases + ventas de mercancía. <b>Balance a la fecha</b> = entradas − gastos: si está en rojo, la operación ha costado más de lo que ha entrado. Los <b>preoperativos</b> cuentan como <b>inversión inicial</b>: se muestran aparte y no se restan.')}
 ${balance()}
 ${SEC('2','🎓 Alumnas e inventario','Cuántas alumnas tienes, cuántas llegaron por primera vez (nuevas) y cuántas repiten (recurrentes), qué tienes para vender y cuánto valen los equipos de la academia.')}
-<div class="g k">${K('Alumnas',al.length,'alumnas','','registradas en el Excel')}${K('Nuevas / Recurrentes',nuevas+' / '+rec,'alumnas','','primera vez / repiten')}${K('Unidades en stock',sum(st,'Stock'),'stock','',st.length+' productos')}${K('Valor activos',fmt(sum(ac,'Valor Total ($)')),'activos','','equipos y muebles')}</div>
+<div class="g k">${KD('Alumnas',al.length,'alumnas','','registradas en el Excel')}${KD('Nuevas / Recurrentes',nuevas+' / '+rec,'alumnas','','primera vez / repiten')}${KD('Unidades en stock',sum(st,'Stock'),'exStock','',st.length+' productos')}${KD('Valor activos',fmt(sum(ac,'Valor Total ($)')),'activos','','equipos y muebles')}</div>
 ${SEC('3','🔎 ¿De dónde viene y a dónde va el dinero?','Cada barra muestra el total acumulado de todos los meses. Sirve para ver qué deja más plata (tipo de clase, método de pago) y en qué se gasta más. Toca una barra para ver los registros.')}
 <div class="g c2"><div class="card"><h3>💸 Gastos por categoría</h3>${barras(group(ga,'Categoría','Valor ($)'),'gastos','Categoría',1)}</div>
 ${tipoClaseCard(ing)}
@@ -854,13 +857,13 @@ huer.length?`<div class="card" style="margin-bottom:12px;border-left:5px solid v
 L.some(x=>x.ex<0)?`<div class="card" style="margin-bottom:12px;border-left:5px solid var(--bad)">⛔ Hay productos con existencia negativa (se vendió más de lo que entró): ${L.filter(x=>x.ex<0).map(x=>esc(x['Código'])).join(', ')}.</div>`:'',
 difs.length?`<div class="card" style="margin-bottom:12px;border-left:5px solid var(--warn)">⚠️ La hoja Catálogo del Excel no coincide con esta cuenta en ${difs.length} producto(s): ${difs.map(x=>esc(x['Código'])+' (Excel '+x.cat+', cuenta '+x.ex+')').join(', ')}. Abre el Excel, guárdalo y vuelve a subirlo.</div>`:''].join('');
 return `<div class="g k">
-<div class="card kpi" onclick="S.ex.est='con';pintar()"><h4>Unidades en existencia</h4><b>${uds}</b><small class="mu">${L.filter(x=>x.ex>0).length} productos con stock</small></div>
-<div class="card kpi"><h4>Entradas / Vendidas</h4><b>${tot(L,'ent')} / ${tot(L,'ven')}</b><small class="mu">unidades en total</small></div>
-<div class="card kpi"><h4>Inventario a costo</h4><b>${fmt(tot(L,'vc'))}</b><small class="mu">lo que te costó lo que queda</small></div>
-<div class="card kpi"><h4>Inventario a precio de venta</h4><b class="pos">${fmt(tot(L,'vv'))}</b><small class="mu">si vendes todo lo que queda</small></div>
-<div class="card kpi" onclick="S.ex.ord='gan';pintar()"><h4>Ganancia en ventas</h4><b class="${tot(L,'gan')<0?'neg':'pos'}">${fmt(tot(L,'gan'))}</b><small class="mu">lo vendido menos lo que costó</small></div>
-<div class="card kpi" onclick="S.ex.est='quieto';pintar()"><h4>Prendas quietas</h4><b>${L.filter(x=>x.quieto).length}</b><small class="mu">con stock y sin venderse en 60+ días</small></div>
-<div class="card kpi" onclick="S.ex.est='Agotado';pintar()"><h4>Agotados / Última unidad</h4><b class="neg">${L.filter(x=>x.ex===0).length} / ${L.filter(x=>x.ex===1).length}</b></div></div>
+<div class="card kpi" onclick="detalle('exStock')"><h4>Unidades en existencia</h4><b>${uds}</b><small class="mu">${L.filter(x=>x.ex>0).length} productos con stock</small></div>
+<div class="card kpi" onclick="detalle('exMov')"><h4>Entradas / Vendidas</h4><b>${tot(L,'ent')} / ${tot(L,'ven')}</b><small class="mu">unidades en total</small></div>
+<div class="card kpi" onclick="detalle('exCosto')"><h4>Inventario a costo</h4><b>${fmt(tot(L,'vc'))}</b><small class="mu">lo que te costó lo que queda</small></div>
+<div class="card kpi" onclick="detalle('exVenta')"><h4>Inventario a precio de venta</h4><b class="pos">${fmt(tot(L,'vv'))}</b><small class="mu">si vendes todo lo que queda</small></div>
+<div class="card kpi" onclick="detalle('exGan')"><h4>Ganancia en ventas</h4><b class="${tot(L,'gan')<0?'neg':'pos'}">${fmt(tot(L,'gan'))}</b><small class="mu">lo vendido menos lo que costó</small></div>
+<div class="card kpi" onclick="detalle('exQuieto')"><h4>Prendas quietas</h4><b>${L.filter(x=>x.quieto).length}</b><small class="mu">con stock y sin venderse en 60+ días</small></div>
+<div class="card kpi" onclick="detalle('exAgot')"><h4>Agotados / Última unidad</h4><b class="neg">${L.filter(x=>x.ex===0).length} / ${L.filter(x=>x.ex===1).length}</b></div></div>
 ${avisos}
 <div class="card"><h3>📦 Existencias por producto <small class="mu">(Entradas de Mercancía − Ventas · toca un producto para ver sus movimientos · <b>Gana x unidad</b> = precio de venta − costo promedio · <b>Ganancia ventas</b> = lo que ya vendiste − lo que te costó)</small></h3>
 <div class="tb" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0">
@@ -926,7 +929,7 @@ ${meses.length?`<select aria-label="Mes" onchange="S['${id}'].mes=this.value;pin
 ${filtrables.length?`<button class="seg${s.panel||nAct?' on':''}" onclick="S['${id}'].panel=!S['${id}'].panel;pintar()">⚙️ Filtros${nAct?' ('+nAct+')':''}</button>`:''}</div>
 ${s.panel?`<div class="fpanel">${filtrables.map(sel).join('')}</div>`:''}
 ${nAct?`<div class="act">${Object.entries(s.fl).filter(([c,v])=>v).map(([c,v])=>`<span class="chip g">${esc(titulo(c))}: <b>${esc(v)}</b> <a onclick="S['${id}'].fl['${esc(c)}']='';pintar()">✕</a></span>`).join('')}</div>`:''}
-<div class="res"><span class="chip">${r.length} de ${rows.length}</span>${dinero.map(c=>`<span class="chip g">${esc(titulo(c))}: <b>${fmt(sum(r,c))}</b></span>`).join('')}
+${(LASTR[id]={r,fcol,filtrables,tk},'')}<div class="res"><span class="chip ck" onclick="detCol('${id}','')">${r.length} de ${rows.length} ›</span>${dinero.map(c=>`<span class="chip g ck" onclick="detCol('${id}',this.dataset.c)" data-c="${esc(c)}">${esc(titulo(c))}: <b>${fmt(sum(r,c))}</b> ›</span>`).join('')}
 <span class="sp"></span>${hayF?`<button class="lnk" onclick="S['${id}']={...S['${id}'],q:'',fl:{},mes:''};pintar()">✕ Limpiar</button>`:''}
 <span class="segs">${vbtn('gr','📊 Gráfico')}${t.foto?vbtn('g','🖼️ Galería'):''}${vbtn('t','▦ Tarjetas')}${vbtn('l','☰ Tabla')}</span></div>
 ${modo==='gr'?grafVista(id,r,fcol,md,filtrables,tk,s):modo==='g'&&t.foto?galeria():modo==='t'?`<div class="cards">${r.slice(0,s.n).map(x=>`<div class="it"${id==='alumnas'?` style="cursor:pointer" onclick="ficha(this.dataset.k)" data-k="${esc(x['ID Alumna'])}"`:''}>${t.foto?`<div class="itf">${foto(x[t.foto])}</div>`:''}<div class="itb"><div class="ith"><b>${titulo1(x)}</b>${lado(x)}</div>
@@ -1056,7 +1059,7 @@ else if(modo==='l')cuerpo=`<div class="card"><h3>🧾 Detalle mes a mes</h3><div
 else cuerpo=`<div class="card" style="margin-bottom:14px"><h3>📊 Entradas vs ${v==='op'?'gastos operativos':'gastos desde que opera'} <small class="mu">(barra verde = lo que entró, roja = lo que salió, arriba el resultado del mes · toca un mes para ver el detalle)</small></h3>${combo(L,G,B,'irMes')}</div>
 <div class="card" style="margin-bottom:14px"><h3>📈 Acumulado ${v==='op'?'operativo':'total'} <small class="mu">(lo que llevas sumado mes a mes: si la línea sube, el negocio va acumulando plata; si baja, se está gastando más de lo que entra)</small></h3>${acumulado(L,A)}</div>
 <div class="card" style="margin-bottom:14px"><h3>🎯 Metas y logros</h3>${inv>0?`<p class="mu" style="margin:0 0 6px">Recuperación de la inversión inicial (${fmt(inv)}, incluye preoperativos) con el balance desde que opera</p><div class="rec"><i style="width:${rec}%"></i><b>${rec.toFixed(1)}%</b></div>${explicaInv(L,inv)}`:''}
-<div class="logros"><div><span>✅</span><b>${pos} de ${n}</b><small>meses en positivo</small></div><div><span>🔥</span><b>${racha}</b><small>${racha===1?'mes seguido':'meses seguidos'} en positivo</small></div><div><span>📊</span><b>${fmt(tot(B)/n)}</b><small>balance promedio por mes</small></div><div><span>💰</span><b>${fmt(bestE.e)}</b><small>récord de entradas (${mesC(bestE.m)})</small></div></div></div>`;
+<div class="logros" onclick="detalle('balance')" style="cursor:pointer"><div><span>✅</span><b>${pos} de ${n}</b><small>meses en positivo</small></div><div><span>🔥</span><b>${racha}</b><small>${racha===1?'mes seguido':'meses seguidos'} en positivo</small></div><div><span>📊</span><b>${fmt(tot(B)/n)}</b><small>balance promedio por mes</small></div><div><span>💰</span><b>${fmt(bestE.e)}</b><small>récord de entradas (${mesC(bestE.m)})</small></div></div></div>`;
 return `<div class="card" style="margin-bottom:14px"><div class="ctl"><b>Gráficos con:</b>${btn('tot','Todos los gastos desde que opera')}${btn('op','Solo operativos + reposición')}<span class="sp"></span><span class="segs">${vb('g','📊 Gráfico')}${vb('t','▦ Tarjetas')}${vb('l','☰ Tabla')}</span></div>
 <p class="mu" style="margin-bottom:0;line-height:1.5"><b>Todos los gastos desde que opera</b> = operativos + reposición de stock + otros. <b>Solo operativos + reposición</b> = deja por fuera los "otros". La mercancía inicial es inversión inicial; la reposición de stock se resta como gasto. En ninguno se restan los preoperativos ni la inversión inicial.</p></div>
 ${cuentaBal(L)}${cuentaRopa(L)}
@@ -1095,9 +1098,9 @@ return `<div class="card intro">📑 <b>Resumen contable, calculado por la app</
 ${comp}${exI!=null&&Math.abs(exI-INV)>1?`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">ℹ️ Total invertido: Excel ${fmt(exI)} · app ${fmt(INV)}. Puede haber filas sin fecha o un Excel sin guardar.</div>`:''}
 ${sf.length?`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ Hay filas <b>sin fecha</b> que la app no cuenta: ${sf.map(([n,c,v])=>`${n}: ${c} fila(s), ${fmt(v)}`).join(' · ')}. Ponles fecha en el Excel y vuelve a subirlo.</div>`:''}
 <div class="chero" style="margin-top:12px">
-<div class="hc ${UT<0?'neg-b':'pos-b'}"><span class="ic">💼</span><h4>Utilidad de la operación</h4><b class="${UT<0?'neg':'pos'}">${fmt(UT)}</b><p>${UT>=0?'Lo que ha dejado el día a día desde que abrió. <b>Es positivo:</b> la operación se sostiene sola.':'El día a día ha costado más de lo que ha entrado. <b>Hay que subir entradas o bajar gastos.</b>'}</p></div>
-<div class="hc inv-b"><span class="ic">🏗️</span><h4>Invertido para abrir</h4><b>${fmt(INV)}</b><p>Activos, mercancía inicial, preoperativos y gastos de inversión. Se recupera con la utilidad.</p></div>
-<div class="hc ${NETO<0?'neg-b':'pos-b'}"><span class="ic">⚖️</span><h4>Balance neto (caja real)</h4><b class="${NETO<0?'neg':'pos'}">${fmt(NETO)}</b><p>${NETO<0?'Lo que ha salido del bolsillo hasta hoy contando la inversión. Parte está en prendas sin vender (ver detalle de la ropa).':'Ya volvió todo lo puesto y hay ganancia.'}</p></div></div>
+<div class="hc ${UT<0?'neg-b':'pos-b'} ck" onclick="detalle('balance')"><span class="ic">💼</span><h4>Utilidad de la operación</h4><b class="${UT<0?'neg':'pos'}">${fmt(UT)}</b><p>${UT>=0?'Lo que ha dejado el día a día desde que abrió. <b>Es positivo:</b> la operación se sostiene sola.':'El día a día ha costado más de lo que ha entrado. <b>Hay que subir entradas o bajar gastos.</b>'}</p></div>
+<div class="hc inv-b ck" onclick="detalle('inversion')"><span class="ic">🏗️</span><h4>Invertido para abrir</h4><b>${fmt(INV)}</b><p>Activos, mercancía inicial, preoperativos y gastos de inversión. Se recupera con la utilidad.</p></div>
+<div class="hc ${NETO<0?'neg-b':'pos-b'} ck" onclick="detalle('caja')"><span class="ic">⚖️</span><h4>Balance neto (caja real)</h4><b class="${NETO<0?'neg':'pos'}">${fmt(NETO)}</b><p>${NETO<0?'Lo que ha salido del bolsillo hasta hoy contando la inversión. Parte está en prendas sin vender (ver detalle de la ropa).':'Ya volvió todo lo puesto y hay ganancia.'}</p></div></div>
 <div class="card" style="margin-bottom:14px"><h3>🎯 ¿Cuánto llevas recuperado de lo invertido?</h3><div class="rec"><i style="width:${pct}%"></i><b>${pct.toFixed(1)}%</b></div>
 <div class="mil">${[0,25,50,75,100].map(p=>`<span style="left:${p}%">${p}%</span>`).join('')}</div>
 <p class="cexp" style="margin-top:10px">🧮 <b>% recuperado = utilidad de la operación ÷ total invertido = ${fmt(UT)} ÷ ${fmt(INV)}.</b> ${pct>=100?'🎉 ¡Ya se recuperó todo!':`Faltan <b>${fmt(falta)}</b>.`}${meses?` Al ritmo promedio de ${fmt(prom)} de utilidad por mes${cerr.length<L.length?' (sin contar el mes en curso)':''}, faltarían unos <b>${meses} ${meses===1?'mes':'meses'}</b>. Es solo una estimación.`:''}</p></div>
@@ -1140,13 +1143,13 @@ ${invDesglose().map(([k,v])=>`&nbsp;&nbsp;• ${k}: <b>${fmt(v)}</b>`).join('<br
 <b>3. Porcentaje = recuperado ÷ invertido = ${fmt(aT)} ÷ ${fmt(inv)} = ${Math.max(0,p).toFixed(1)}%.</b> ${aT<0?'La operación está en rojo, por eso va en 0%: primero hay que salir del rojo.':falta>0?`Faltan <b>${fmt(falta)}</b>.`:'¡Ya se recuperó todo! 🎉'}</div>`}
 // ---- v14e: la cuenta del balance en tarjetas ----
 function cuentaBal(L){const t=k=>L.reduce((s,x)=>s+x[k],0),E=t('e'),G=t('gT'),B=E-G,I=t('inv')+t('pre'),caja=B-I;
-return `<div class="eqc"><div class="hc pos-b"><span class="ic">🟢</span><h4>Entradas</h4><b class="pos">${fmt(E)}</b><p>clases ${fmt(t('cl'))} + ventas de mercancía ${fmt(t('ve'))}</p></div>
-<div class="eqo">−</div><div class="hc neg-b"><span class="ic">🔴</span><h4>Gastos desde que opera</h4><b class="neg">${fmt(G)}</b><p>operativos ${fmt(t('op'))} + reposición de stock ${fmt(t('rep'))} + otros ${fmt(t('otr'))}</p></div>
-<div class="eqo">=</div><div class="hc ${B<0?'neg-b':'pos-b'}"><span class="ic">${B<0?'🔻':'✅'}</span><h4>Balance a la fecha</h4><b class="${B<0?'neg':'pos'}">${fmt(B)}</b>
-<p>${B<0?`<b>Vamos en rojo por ${fmt(-B)}.</b> Desde que abrió, la operación ha gastado más de lo que ha entrado.`:`<b>Vamos en positivo por ${fmt(B)}.</b> Es lo que ha dejado la operación desde que abrió.`}</p></div></div>
+return `<div class="eqc"><div class="hc pos-b ck" onclick="detalle('entradas')"><span class="ic">🟢</span><h4>Entradas</h4><b class="pos">${fmt(E)}</b><p>clases ${fmt(t('cl'))} + ventas de mercancía ${fmt(t('ve'))}</p>${ver}</div>
+<div class="eqo">−</div><div class="hc neg-b ck" onclick="detalle('gastos')"><span class="ic">🔴</span><h4>Gastos desde que opera</h4><b class="neg">${fmt(G)}</b><p>operativos ${fmt(t('op'))} + reposición de stock ${fmt(t('rep'))} + otros ${fmt(t('otr'))}</p>${ver}</div>
+<div class="eqo">=</div><div class="hc ${B<0?'neg-b':'pos-b'} ck" onclick="detalle('balance')"><span class="ic">${B<0?'🔻':'✅'}</span><h4>Balance a la fecha</h4><b class="${B<0?'neg':'pos'}">${fmt(B)}</b>
+<p>${B<0?`<b>Vamos en rojo por ${fmt(-B)}.</b> Desde que abrió, la operación ha gastado más de lo que ha entrado.`:`<b>Vamos en positivo por ${fmt(B)}.</b> Es lo que ha dejado la operación desde que abrió.`}</p>${ver}</div></div>
 <div class="chero" style="margin-bottom:14px">
-<div class="hc inv-b"><span class="ic">🟣</span><h4>Invertido para abrir</h4><b>${fmt(I)}</b><p>activos, mercancía inicial y gastos marcados "Inversión Inicial" ${fmt(t('inv'))} + preoperativos ${fmt(t('pre'))}. No se resta en el balance: se recupera con él.</p></div>
-<div class="hc ${caja<0?'neg-b':'pos-b'}"><span class="ic">💵</span><h4>Caja real (incluye inversión)</h4><b class="${caja<0?'neg':'pos'}">${fmt(caja)}</b><p>balance ${fmt(B)} − invertido ${fmt(I)}. ${caja<0?'Es lo que ha salido del bolsillo hasta hoy; parte de esa plata está en prendas sin vender (ver detalle de la ropa).':'Plata que ha quedado en caja.'}</p></div></div>`}
+<div class="hc inv-b ck" onclick="detalle('inversion')"><span class="ic">🟣</span><h4>Invertido para abrir</h4><b>${fmt(I)}</b><p>activos, mercancía inicial y gastos marcados "Inversión Inicial" ${fmt(t('inv'))} + preoperativos ${fmt(t('pre'))}. No se resta en el balance: se recupera con él.</p>${ver}</div>
+<div class="hc ${caja<0?'neg-b':'pos-b'} ck" onclick="detalle('caja')"><span class="ic">💵</span><h4>Caja real (incluye inversión)</h4><b class="${caja<0?'neg':'pos'}">${fmt(caja)}</b><p>balance ${fmt(B)} − invertido ${fmt(I)}. ${caja<0?'Es lo que ha salido del bolsillo hasta hoy; parte de esa plata está en prendas sin vender (ver detalle de la ropa).':'Plata que ha quedado en caja.'}</p>${ver}</div></div>`}
 // ---- v14d: cuenta de la ropa: ¿dónde está la plata de la mercancía? ----
 function valorVentaBodega(){const K=v=>String(v??'').trim().toUpperCase(),m={};tabla('merc').rows.forEach(r=>{const k=K(r['Código Prenda']);if(!k)return;const x=m[k]??={q:0,pv:0};x.q+=num(r['Cantidad (+)']);if(num(r['Precio venta']))x.pv=num(r['Precio venta'])});
 tabla('ventas').rows.forEach(r=>{const x=m[K(r['Código Prenda'])];if(x)x.q-=num(r['Cant. Vendida (-)'])});return Object.values(m).reduce((s,x)=>s+Math.max(0,x.q)*x.pv,0)}
@@ -1171,6 +1174,70 @@ const filas=g.slice(0,8).map(([k,v])=>{const pp=sum(ing.filter(r=>(r.Tipo||'(sin
 return `<div class="card"><h3>🤸 Ingresos por tipo de clase</h3>${filas||'<p class="mu">Sin datos</p>'}
 <div class="pz2"><div><small>🎁 Con promoción (2x1)</small><b>${fmt(sp)}</b><small>${P.length} pago(s)</small></div><div><small>💵 Sin promoción</small><b>${fmt(sn)}</b><small>${ing.length-P.length} pago(s)</small></div></div>
 <p class="mu" style="margin-bottom:0;line-height:1.45">${P.length?(pc?`La promoción se toma de la columna <b>${esc(pc)}</b> del Excel.`:'La promoción se detecta porque el pago dice "2x1" o "promo" en alguna columna.'):'⚠️ No encontré pagos marcados como promoción. Para separarlos, agrega en Ingresos Pole una columna <b>Promoción</b> y escribe <b>2x1</b> cuando aplique (o escribe "2x1" en el tipo u observaciones).'}</p></div>`}
+// =================== v14f: detalle al tocar cualquier tarjeta ===================
+const tablaMini=(cols,rows)=>rows.length?`<div class="tw" style="max-height:46vh;margin:6px 0 12px"><table><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</table></div>`:'<p class="mu">Sin datos</p>';
+const barrasD=(items,money=1,n=10)=>{items=items.filter(i=>i[1]);const mx=Math.max(...items.map(i=>Math.abs(i[1])),1);return items.slice(0,n).map(([k,v])=>`<div class="br" style="cursor:default"><span title="${esc(k)}">${esc(k)}</span><i style="width:${Math.abs(v)/mx*45}%"></i><em>${money?fmt(v):v}</em></div>`).join('')||'<p class="mu">Sin datos</p>'};
+const irBtn=(id,t,col,val)=>`<button class="seg sm" onclick="document.querySelectorAll('.lb').forEach(x=>x.remove());ir('${id}'${col?`,'${col}','${val}'`:''})">${t} ›</button>`;
+const H4=t=>`<h4 style="margin:14px 0 4px">${t}</h4>`;
+const cls=v=>`<b class="${v<0?'neg':'pos'}">${fmt(v)}</b>`;
+const ver='<small class="vd">Toca para ver el detalle ›</small>';
+function detalle(k){const L=datosBal(),t=c=>L.reduce((s,x)=>s+x[c],0),INV=/inversi[oó]n inicial/i,cc=r=>String(r['Clasificación Contable']||'');
+const ing=tabla('ingresos').rows,ve=tabla('ventas').rows,ga=tabla('gastos').rows,me=tabla('merc').rows,ac=tabla('activos').rows;let h='';
+const grande=(rows,n=10)=>tablaMini(['Fecha','Categoría','Concepto','Valor'],rows.slice().sort((a,b)=>num(b['Valor ($)'])-num(a['Valor ($)'])).slice(0,n).map(r=>[fch(r.Fecha),esc(r['Categoría']||''),esc(r['Concepto / Descripción']||''),fmt(num(r['Valor ($)']))]));
+if(k==='entradas'){const pm=[...ing.map(r=>({m:r['Método de Pago'],v:num(r['Total ($)'])})),...ve.map(r=>({m:r['Método Pago'],v:num(r['Total Venta ($)'])}))];
+ h=`<h3>🟢 Entradas: ${fmt(t('e'))}</h3><p class="mu">Clases y paquetes ${fmt(t('cl'))} + ventas de mercancía ${fmt(t('ve'))}</p>
+ ${H4('📅 Mes a mes')}${tablaMini(['Mes','Clases','Ventas','Total'],L.map(x=>[mesC(x.m),fmt(x.cl),fmt(x.ve),`<b>${fmt(x.e)}</b>`]))}
+ ${H4('🤸 Clases por tipo')}${barrasD(group(ing,'Tipo','Total ($)'))}${H4('💳 Por método de pago (clases + ventas)')}${barrasD(group(pm,'m','v'))}
+ ${H4('👗 Prendas que más dinero dejaron en ventas')}${barrasD(group(ve.map(r=>({k:(r['Código Prenda']||'')+' · '+String(r['Descripción']||'').trim(),v:num(r['Total Venta ($)'])})),'k','v'))}
+ <div class="ctl">${irBtn('ingresos','Ver hoja Ingresos')}${irBtn('ventas','Ver hoja Ventas')}</div>`}
+else if(k==='gastos'){const op=ga.filter(r=>/^operativo/i.test(cc(r))),otG=ga.filter(r=>!INV.test(cc(r))&&!/^operativo/i.test(cc(r))&&!/preoperativo/i.test(cc(r))),otA=ac.filter(r=>!INV.test(String(r['Clasificación']||''))),rep=me.filter(r=>!INV.test(String(r['Clasificación']||'')));
+ h=`<h3>🔴 Gastos desde que opera: ${fmt(t('gT'))}</h3><p class="mu">Operativos ${fmt(t('op'))} + reposición de stock ${fmt(t('rep'))} + otros ${fmt(t('otr'))}. No incluye preoperativos ni inversión inicial.</p>
+ ${H4('📅 Mes a mes')}${tablaMini(['Mes','Operativos','Reposición','Otros','Total'],L.map(x=>[mesC(x.m),fmt(x.op),fmt(x.rep),fmt(x.otr),`<b>${fmt(x.gT)}</b>`]))}
+ ${H4('🧾 Gastos operativos por categoría')}${barrasD(group(op,'Categoría','Valor ($)'))}
+ ${H4('💸 Los 10 gastos operativos más grandes')}${grande(op)}
+ ${H4('📦 Reposición de stock por tipo de prenda')}${barrasD(group(rep,'Tipo','Costo Total ($)'))}
+ ${otG.length||otA.length?H4('➕ Otros')+tablaMini(['Fecha','Qué','Valor'],[...otG.map(r=>[fch(r.Fecha),esc((r['Categoría']||'')+' · '+(r['Concepto / Descripción']||'')),fmt(num(r['Valor ($)']))]),...otA.map(r=>[fch(r['Fecha Adquisición']),'🏢 '+esc(r['Nombre del Activo']||''),fmt(num(r['Valor Total ($)']))])]):''}
+ <div class="ctl">${irBtn('gastos','Ver hoja Gastos')}${irBtn('merc','Ver hoja Mercancía')}</div>`}
+else if(k==='balance'){let best=L.reduce((a,x)=>x.bT>a.bT?x:a,L[0]);
+ h=`<h3>⚖️ Balance a la fecha: ${fmt(t('bT'))}</h3><p class="mu">Entradas ${fmt(t('e'))} − gastos desde que opera ${fmt(t('gT'))}. Toca un mes para ver qué entró y qué salió.</p>
+ ${H4('📅 Mes a mes')}<div class="tw" style="max-height:50vh;margin:6px 0 12px"><table><tr><th>Mes</th><th>Entradas</th><th>Gastos</th><th>Balance</th><th>Acumulado</th></tr>
+ ${L.map(x=>`<tr style="cursor:pointer" onclick="document.querySelectorAll('.lb').forEach(x=>x.remove());irMes('${x.m}')"><td><b>${mesC(x.m)}</b>${x===best?' 🏆':''}</td><td>${fmt(x.e)}</td><td>${fmt(x.gT)}</td><td>${cls(x.bT)}</td><td>${cls(x.aT)}</td></tr>`).join('')}</table></div>
+ <div class="tips"><span>✅ ${L.filter(x=>x.bT>=0).length} de ${L.length} meses en positivo</span><span>🏆 Mejor mes: ${mesL(best.m)} (${fmt(best.bT)})</span><span>📊 Promedio: ${fmt(t('bT')/L.length)} por mes</span></div>`}
+else if(k==='inversion'){const ai=ac.filter(r=>INV.test(String(r['Clasificación']||''))),mi=me.filter(r=>INV.test(String(r['Clasificación']||''))),pre=ga.filter(r=>!INV.test(cc(r))&&/preoperativo/i.test(cc(r))),gi=ga.filter(r=>INV.test(cc(r)));const dsg=invDesglose();
+ h=`<h3>🟣 Invertido para abrir: ${fmt(dsg.reduce((s,x)=>s+x[1],0))}</h3>${barrasD(dsg)}
+ ${H4(`🏢 Activos fijos (${ai.length})`)}${tablaMini(['Activo','Categoría','Cant.','Valor'],ai.slice().sort((a,b)=>num(b['Valor Total ($)'])-num(a['Valor Total ($)'])).map(r=>[esc(r['Nombre del Activo']||''),esc(r['Categoría']||''),esc(r.Cantidad??''),fmt(num(r['Valor Total ($)']))]))}
+ ${H4('🔨 Gastos preoperativos por categoría')}${barrasD(group(pre,'Categoría','Valor ($)'))}${H4('💸 Los 10 preoperativos más grandes')}${grande(pre)}
+ ${gi.length?H4('🧾 Gastos marcados "Inversión Inicial"')+grande(gi,50):''}
+ ${H4('👗 Mercancía inicial por tipo de prenda')}${barrasD(group(mi,'Tipo','Costo Total ($)'))}
+ <div class="ctl">${irBtn('activos','Ver hoja Activos')}${irBtn('gastos','Ver hoja Gastos')}${irBtn('merc','Ver hoja Mercancía')}</div>`}
+else if(k==='caja'){let a=0;const I=t('inv')+t('pre'),B=t('bT');
+ h=`<h3>💵 Caja real: ${fmt(B-I)}</h3><p class="mu">Balance a la fecha ${fmt(B)} − invertido para abrir ${fmt(I)}. Es lo que ha salido (o entrado) del bolsillo contando todo.</p>
+ ${H4('📅 Mes a mes, contando la inversión')}${tablaMini(['Mes','Balance del mes','Inversión del mes','Caja del mes','Caja acumulada'],L.map(x=>{const iv=x.inv+x.pre,c=x.bT-iv;a+=c;return[mesC(x.m),cls(x.bT),fmt(iv),cls(c),cls(a)]}))}
+ <p class="cexp">💡 Parte de esa plata no se perdió: está en <b>prendas sin vender</b> (${fmt(t('mc')-t('cv'))} al costo) y en los <b>activos</b> del local. Mira el detalle de la ropa en Contable.</p>`}
+else if(k==='alumnas'){const I=infoAlumnas(),al=tabla('alumnas').rows;
+ h=`<h3>🎓 Alumnas: ${al.length}</h3>${H4('📲 Situación de pagos')}${barrasD(group(I.map(x=>({s:x.sit})),'s'),0)}
+ ${H4('🏷️ Estado en el Excel')}${barrasD(group(al.map(a=>({...a,Estado:a.Estado||'(vacío)'})),'Estado'),0)}
+ ${H4('🏆 Las que más han pagado')}${tablaMini(['Alumna','Pagos','Total','Último pago'],I.map(x=>[x,(pagosPorAlumna()[x.id]||[]).reduce((s,r)=>s+num(r['Total ($)']),0)]).sort((a,b)=>b[1]-a[1]).slice(0,15).map(([x,v])=>[`<a class="lnk" onclick="ficha('${esc(x.id)}')">${esc(nomA(x.a))}</a>`,x.n,fmt(v),x.ul||'—']))}
+ <div class="ctl">${irBtn('alumnas','Ver hoja Alumnas')}<button class="seg sm" onclick="document.querySelectorAll('.lb').forEach(x=>x.remove());tab='seg';pintar()">Ver Seguimiento ›</button></div>`}
+else if(k==='activos'){h=`<h3>🏢 Activos fijos: ${fmt(sum(ac,'Valor Total ($)'))}</h3>${H4('Por categoría')}${barrasD(group(ac,'Categoría','Valor Total ($)'))}${H4('Por estado')}${barrasD(group(ac,'Estado','Valor Total ($)'))}
+ ${H4('Todos')}${tablaMini(['Activo','Estado','Clasificación','Valor'],ac.slice().sort((a,b)=>num(b['Valor Total ($)'])-num(a['Valor Total ($)'])).map(r=>[esc(r['Nombre del Activo']||''),esc(r.Estado||''),esc(r['Clasificación']||''),fmt(num(r['Valor Total ($)']))]))}<div class="ctl">${irBtn('activos','Ver hoja Activos')}</div>`}
+else if(k.startsWith('ex')){existencias();const E=EXL,P=(x)=>`<b>${esc(x['Código'])}</b> ${esc(x.Desc)}${x.Talla&&x.Talla!=='-'?' · '+esc(x.Talla):''}`;
+ if(k==='exStock')h=`<h3>📦 Productos con existencia (${E.filter(x=>x.ex>0).length})</h3>${tablaMini(['Producto','Existencia','Costo','Precio venta'],E.filter(x=>x.ex>0).sort((a,b)=>b.ex-a.ex).map(x=>[P(x),x.ex,fmt(x.vc),fmt(x.vv)]))}`;
+ if(k==='exMov')h=`<h3>🔁 Entradas y ventas por producto</h3><p class="mu">Primero los más vendidos.</p>${tablaMini(['Producto','Entradas','Vendidas','Quedan'],E.slice().sort((a,b)=>b.ven-a.ven).map(x=>[P(x),x.ent,x.ven,`<b>${x.ex}</b>`]))}`;
+ if(k==='exCosto')h=`<h3>💰 Inventario a costo: ${fmt(E.reduce((s,x)=>s+x.vc,0))}</h3><p class="mu">Lo que costó lo que queda (existencia × costo promedio).</p>${tablaMini(['Producto','Quedan','Costo unidad','Valor'],E.filter(x=>x.vc>0).sort((a,b)=>b.vc-a.vc).map(x=>[P(x),x.ex,fmt(x.cu),`<b>${fmt(x.vc)}</b>`]))}`;
+ if(k==='exVenta')h=`<h3>🏷️ Inventario a precio de venta: ${fmt(E.reduce((s,x)=>s+x.vv,0))}</h3><p class="mu">Lo que entraría si vendes todo lo que queda.</p>${tablaMini(['Producto','Quedan','Precio','Valor'],E.filter(x=>x.vv>0).sort((a,b)=>b.vv-a.vv).map(x=>[P(x),x.ex,fmt(x.pv),`<b>${fmt(x.vv)}</b>`]))}`;
+ if(k==='exGan')h=`<h3>📈 Ganancia en ventas: ${fmt(E.reduce((s,x)=>s+x.gan,0))}</h3><p class="mu">Por producto: lo vendido − lo que costó.</p>${tablaMini(['Producto','Vendidas','Vendido','Costo','Ganancia'],E.filter(x=>x.ven).sort((a,b)=>b.gan-a.gan).map(x=>[P(x),x.ven,fmt(x.ing),fmt(x.ven*x.cu),cls(x.gan)]))}`;
+ if(k==='exQuieto')h=`<h3>😴 Prendas quietas (${E.filter(x=>x.quieto).length})</h3><p class="mu">Con existencia y sin venderse en más de 60 días. Pueden servir para una promoción.</p>${tablaMini(['Producto','Quedan','Días quieta','Valor a costo'],E.filter(x=>x.quieto).sort((a,b)=>b.dq-a.dq).map(x=>[P(x),x.ex,x.dq,fmt(x.vc)]))}`;
+ if(k==='exAgot')h=`<h3>⛔ Agotados y última unidad</h3>${tablaMini(['Producto','Quedan','Vendidas'],E.filter(x=>x.ex<=1).sort((a,b)=>a.ex-b.ex||b.ven-a.ven).map(x=>[P(x),`<b>${x.ex}</b>`,x.ven]))}<div class="ctl"><button class="seg sm on" onclick="listaCompras()">🛒 Lista de compras</button></div>`}
+if(h)modal(h)}
+// total de una columna de dinero en cualquier hoja (respeta búsqueda y filtros)
+let LASTR={};
+function detCol(id,c){const o=LASTR[id];if(!o)return;const{r,fcol,filtrables,tk}=o,val=x=>c?num(x[c]):1,tot=r.reduce((s,x)=>s+val(x),0),M={};
+if(fcol)r.forEach(x=>{const m=String(x[fcol]||'').slice(0,7);if(/^\d{4}-\d{2}$/.test(m))M[m]=(M[m]||0)+val(x)});
+modal(`<h3>${c?esc(titulo(c)):'Registros'}: ${c?fmt(tot):tot}</h3><p class="mu">${r.length} registro(s) con la búsqueda y filtros actuales.</p>
+${fcol?H4('📅 Por mes')+tablaMini(['Mes',c?'Total':'Registros'],Object.keys(M).sort().map(m=>[mesL(m),c?fmt(M[m]):M[m]])):''}
+${filtrables.filter(f=>!/nombre|apellido|^cel|correo|direcci|tel[eé]f|^id |notas|descripci|nacimiento|^fecha/i.test(f)).slice(0,4).map(f=>H4('Por '+esc(titulo(f)))+barrasD(group(r,f,c||undefined),!!c,8)).join('')}
+${tk&&!filtrables.includes(tk)?H4('🏅 Top por '+esc(titulo(tk)))+barrasD(group(r,tk,c||undefined),!!c,10):''}`)}
 // =================== v14: funciones nuevas ===================
 let EXL=[],AJ={};
 const fch=v=>v?String(v).slice(0,10):'—';
