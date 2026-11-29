@@ -366,6 +366,8 @@ async def guardar_ajustes(request: Request):
         nuevo = dict(_ajustes)
         if "meta" in body:
             nuevo["meta"] = max(0.0, float(body["meta"] or 0))
+        if "dias_alerta" in body:
+            nuevo["dias_alerta"] = min(365, max(7, int(body["dias_alerta"])))
         for k in ("msg_cobro", "msg_regreso"):
             if k in body:
                 nuevo[k] = str(body[k]).strip()[:600]
@@ -743,6 +745,10 @@ tbody tr:nth-child(even) td{background:#fafbff}nav button{transition:.2s}nav but
 td.vac{background:#fef9c3!important}td[contenteditable]{outline:none;min-width:70px}td[contenteditable]:focus{background:#eff6ff!important}
 .avn{white-space:normal!important;background:#fffbeb!important;color:#92400e;font-size:.78rem}.avn small{color:var(--mu)}
 .fsel textarea{padding:10px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:.88rem;text-transform:none;letter-spacing:0;color:var(--tx);font-weight:400;font-family:inherit}
+.dch{display:inline-block;font-size:.7rem;font-weight:800;padding:2px 8px;border-radius:20px;margin:2px 0;white-space:nowrap}
+.dch.a{background:#fef9c3;color:#854d0e}.dch.n{background:#ffedd5;color:#9a3412}.dch.r{background:#fee2e2;color:#991b1b}
+.pz2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 8px}.pz2 div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px}
+.pz2 small{display:block;color:var(--mu);font-size:.72rem}.pz2 b{font-size:1.05rem}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:12px 18px;border-radius:14px;font-size:.9rem;z-index:100;display:none;box-shadow:0 10px 30px #0008}
 </style></head><body><div class="w">
 <header><img src="/icono/192.png?v=3" alt="">
@@ -752,7 +758,7 @@ td.vac{background:#fef9c3!important}td[contenteditable]{outline:none;min-width:7
 <nav id="nav"></nav><main id="main"><div class="card">Cargando…</div></main></div><div id="toast"></div>
 <script>
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js');
-const T={resumen:{n:'📊 Resumen y balance'},seg:{n:'📲 Seguimiento'},anotar:{n:'📝 Anotar pagos'},alumnas:{n:'🎓 Alumnas',kw:'alumnas',req:'Nombre',fc:'Estado',foto:'ID Alumna'},
+const T={resumen:{n:'📊 Resumen y balance'},seg:{n:'📲 Seguimiento'},alumnas:{n:'🎓 Alumnas',kw:'alumnas',req:'Nombre',fc:'Estado',foto:'ID Alumna'},
 ingresos:{n:'🤸 Ingresos',kw:'ingresos',req:'Alumna',fc:'Tipo'},gastos:{n:'💸 Gastos',kw:'gastos',req:'Valor ($)',fc:'Categoría'},
 stock:{n:'👗 Catálogo',kw:'catálogo',req:'Código',fc:'Estado',foto:'Código',orden:['Código','Descripción','Talla','Color','Stock','Estado','Precio venta ($)']},merc:{n:'📦 Mercancía',ico:'📦',kw:['mercancia','marcancia'],req:'Código Prenda',fc:'Clasificación',foto:'Código Prenda'},
 exist:{n:'🧮 Existencias'},
@@ -794,14 +800,15 @@ const nom=a=>[a.Nombre,a.Apellidos].filter(Boolean).join(' ');
 const SEC=(n,t,exp)=>`<div class="sec"><span>${n}</span><div><h2>${t}</h2><p>${exp}</p></div></div>`;
 return `<div class="card intro">👋 <b>Aquí está todo el negocio en una sola pantalla.</b> Arriba ves cómo va la plata mes a mes, luego las alumnas y el inventario, y al final de dónde viene y a dónde se va el dinero. <b>Toca cualquier tarjeta, barra o mes</b> para ver el detalle.<div style="margin-top:10px"><button class="seg on" onclick="compartirMes()">📤 Compartir resumen del mes</button> <button class="seg" onclick="tab='seg';pintar()">📲 ¿Quién falta por pagar?</button></div></div>
 ${agot||ult?`<div class="card" style="margin:10px 0;border-left:5px solid var(--bad);cursor:pointer" onclick="ir('stock','Estado','Agotado')">👗 Inventario: <b>${agot}</b> producto(s) agotado(s) y <b>${ult}</b> en su última unidad. Toca para verlos.</div>`:''}
+${(()=>{const I=infoAlumnas(),r=I.filter(x=>x.rompe).length,l=I.filter(x=>!x.rompe&&x.sit==='Alejándose').length;return r+l?`<div class="card" style="margin:10px 0;border-left:5px solid var(--bad);cursor:pointer" onclick="tab='seg';pintar();scrollTo({top:0})">🚨 <b>${r+l} alumna(s) necesitan seguimiento:</b> ${r?r+' rompieron su ritmo de pago':''}${r&&l?' y ':''}${l?l+' llevan más de '+diasAlerta()+' días sin pagar':''}. Toca para verlas.</div>`:''})()}
 ${sinAsignar?`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ ${sinAsignar} ingreso(s) sin alumna reconocida. Revísalos en el Excel (celda roja en la columna Alumna).</div>`:''}
-${SEC('1','💰 ¿Cómo va la plata?','<b>Entradas</b> = pagos de clases + ventas de mercancía. <b>Gastos</b> = lo que salió (hoja Gastos y compras de mercancía). <b>Balance</b> = entradas − gastos: si es verde, ese mes quedó plata; si es rojo, salió más de lo que entró. La inversión inicial (lo que se puso para abrir) se muestra aparte y no se resta.')}
+${SEC('1','💰 ¿Cómo va la plata?','<b>Gastos</b> = lo que salió (hoja Gastos y compras de mercancía). <b>Entradas</b> = pagos de clases + ventas de mercancía. <b>Balance</b> = entradas − gastos: si es verde, ese mes quedó plata; si es rojo, salió más de lo que entró. La inversión inicial (lo que se puso para abrir) se muestra aparte y no se resta.')}
 ${balance()}
 ${SEC('2','🎓 Alumnas e inventario','Cuántas alumnas tienes, cuántas llegaron por primera vez (nuevas) y cuántas repiten (recurrentes), qué tienes para vender y cuánto valen los equipos de la academia.')}
 <div class="g k">${K('Alumnas',al.length,'alumnas','','registradas en el Excel')}${K('Nuevas / Recurrentes',nuevas+' / '+rec,'alumnas','','primera vez / repiten')}${K('Unidades en stock',sum(st,'Stock'),'stock','',st.length+' productos')}${K('Valor activos',fmt(sum(ac,'Valor Total ($)')),'activos','','equipos y muebles')}</div>
 ${SEC('3','🔎 ¿De dónde viene y a dónde va el dinero?','Cada barra muestra el total acumulado de todos los meses. Sirve para ver qué deja más plata (tipo de clase, método de pago) y en qué se gasta más. Toca una barra para ver los registros.')}
 <div class="g c2"><div class="card"><h3>💸 Gastos por categoría</h3>${barras(group(ga,'Categoría','Valor ($)'),'gastos','Categoría',1)}</div>
-<div class="card"><h3>🤸 Ingresos por tipo de clase</h3>${barras(group(ing,'Tipo','Total ($)'),'ingresos','Tipo',1)}</div>
+${tipoClaseCard(ing)}
 <div class="card"><h3>💳 Ingresos por método de pago</h3>${barras(group(ing,'Método de Pago','Total ($)'),'ingresos','Método de Pago',1)}</div>
 <div class="card"><h3>🎓 Alumnas por estado</h3>${barras(group(al.map(a=>({...a,Estado:a.Estado||'Sin pagos'})),'Estado'),'alumnas','Estado')}</div>
 <div class="card"><h3>🏆 Alumnas que más han pagado</h3>${barras(al.map(a=>[nom(a),num(a['Total pagado ($)'])]).sort((a,b)=>b[1]-a[1]),'alumnas','',1)}</div>
@@ -877,16 +884,19 @@ const val=v=>typeof v==='number'?(Math.abs(v)>=1000?Math.round(v).toLocaleString
 return `<div class="card"><h3>${esc(n)} <small class="mu">(tal como está en el Excel · solo lectura)</small></h3><div class="tw"><table><tbody>
 ${F.filter(f=>f.some(v=>v!=='')).map(f=>`<tr>${f.map((v,j)=>usa[j]?`<td>${val(v)}</td>`:'').join('')}</tr>`).join('')}</tbody></table></div></div>`}
 function vista(id){const t=T[id],s=S[id]??={q:'',fl:{},mes:'',sc:null,asc:1,n:120,vista:'',panel:false};s.fl??={};
-if(id==='exist')return existencias();if(id==='seg')return seguimiento();if(id==='anotar')return anotar();if(t.libre)return libre(t.libre);if(id==='cont')return contable();
-let {cols,rows}=tabla(id);if(t.orden)cols=[...t.orden.filter(c=>cols.includes(c)),...cols.filter(c=>!t.orden.includes(c))];
+if(id==='exist')return existencias();if(id==='seg')return seguimiento();if(t.libre)return libre(t.libre);if(id==='cont')return contable();
+let {cols,rows}=tabla(id);if(id==='alumnas'){const I={};infoAlumnas().forEach(x=>I[x.id]=x);const nc=['Situación','Pagos','Último pago','Días sin pagar'];
+rows=rows.map(x=>{const i=I[String(x['ID Alumna'])];return i?{...x,'Situación':i.sit,'Pagos':i.n,'Último pago':i.ul||null,'Días sin pagar':i.d}:x});cols=[...cols.filter(c=>!nc.includes(c)),...nc]}
+if(t.orden)cols=[...t.orden.filter(c=>cols.includes(c)),...cols.filter(c=>!t.orden.includes(c))];
 const fcol=cols.find(c=>/^Fecha/i.test(c)&&!/nacimiento/i.test(c));
 const dinero=cols.filter(c=>/\(\$\)|precio|valor/i.test(c)&&rows.some(x=>typeof x[c]==='number'));
 // cualquier columna con valores repetidos sirve para filtrar (no solo una)
-const filtrables=cols.filter(c=>{const u=new Set(rows.map(x=>x[c]).filter(v=>v!=null&&v!==''));return u.size>1&&u.size<=80&&u.size<rows.length&&!dinero.includes(c)&&c!==fcol});
+const VAC='(vacío)',vals=c=>new Set(rows.map(x=>x[c]==null||x[c]===''?VAC:String(x[c])));
+const filtrables=cols.filter(c=>{const u=vals(c);return c==='Situación'?u.size>=1:u.size>1&&u.size<=80&&u.size<rows.length&&!dinero.includes(c)&&c!==fcol&&c!=='Días sin pagar'&&c!=='Último pago'});
 const meses=fcol?[...new Set(rows.map(x=>String(x[fcol]||'').slice(0,7)).filter(Boolean))].sort().reverse():[];
 // búsqueda flexible: sin tildes, sin mayúsculas, cada palabra puede estar en cualquier columna
 const pal=norm(s.q).split(/\s+/).filter(Boolean);
-const okF=x=>Object.entries(s.fl).every(([c,v])=>!v||String(x[c]??'')===v);
+const okF=x=>Object.entries(s.fl).every(([c,v])=>!v||(v==='(vacío)'?(x[c]==null||x[c]===''):String(x[c]??'')===v));
 let r=rows.filter(x=>okF(x)&&(!s.mes||String(x[fcol]||'').startsWith(s.mes))&&(!pal.length||(t=>pal.every(p=>t.includes(p)))(norm(Object.values(x).join(' ')))));
 if(s.sc)r.sort((a,b)=>((a[s.sc]??'')>(b[s.sc]??'')?1:-1)*s.asc);
 const C=t.foto?['Foto',...cols]:cols,fc=t.fc;
@@ -900,7 +910,7 @@ const tk=['Descripción','Concepto / Descripción','Alumna','Nombre del Activo',
 const titulo1=x=>esc(x[tk]??'')+(tk==='Nombre'&&x.Apellidos?' '+esc(x.Apellidos):'');
 const md=dinero.find(c=>/total|valor|precio venta/i.test(c))||dinero[dinero.length-1];
 const lado=x=>md&&typeof x[md]==='number'?`<span class="monto${id==='gastos'?' neg':''}">${fmt(x[md])}</span>`:'';
-const sel=(c)=>{const o=[...new Set(rows.map(x=>x[c]).filter(v=>v!=null&&v!==''))].map(String).sort((a,b)=>a.localeCompare(b,'es',{numeric:true}));
+const sel=(c)=>{const o=[...vals(c)].sort((a,b)=>a===VAC?1:b===VAC?-1:a.localeCompare(b,'es',{numeric:true}));
  return `<label class="fsel"><span>${esc(titulo(c))}</span><select onchange="S['${id}'].fl['${esc(c)}']=this.value;S['${id}'].n=120;pintar()"><option value="">Todos</option>${o.map(v=>`<option ${s.fl[c]===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`};
 const vbtn=(k,tx)=>`<button class="seg sm${modo===k?' on':''}" onclick="S['${id}'].vista='${k}';pintar()">${tx}</button>`;
 const galeria=()=>`<div class="gal">${r.slice(0,s.n).map(x=>{const pid=x[t.foto],st=x.Stock;return `<div class="gi">
@@ -1038,12 +1048,12 @@ else if(modo==='l')cuerpo=`<div class="card"><h3>🧾 Detalle mes a mes</h3><div
 <tr class="tt"><td>Total</td><td class="e">${fmt(tot('e'))}</td><td>${fmt(tot('op'))}</td><td>${fmt(tot('rep'))}</td><td>${fmt(tot('pre'))}</td><td>${fmt(tot('otr'))}</td><td class="s">${fmt(tot('gT'))}</td><td class="iv">${fmt(tot('inv'))}</td><td class="${tot('bO')<0?'neg':'pos'}">${fmt(tot('bO'))}</td><td class="${tot('bT')<0?'neg':'pos'}">${fmt(tot('bT'))}</td><td></td><td></td></tr></tbody></table></div></div>`;
 else cuerpo=`<div class="card" style="margin-bottom:14px"><h3>📊 Entradas vs ${v==='op'?'gastos operativos':'gastos totales'} <small class="mu">(barra verde = lo que entró, roja = lo que salió, arriba el resultado del mes · toca un mes para ver el detalle)</small></h3>${combo(L,G,B,'irMes')}</div>
 <div class="card" style="margin-bottom:14px"><h3>📈 Acumulado ${v==='op'?'operativo':'total'} <small class="mu">(lo que llevas sumado mes a mes: si la línea sube, el negocio va acumulando plata; si baja, se está gastando más de lo que entra)</small></h3>${acumulado(L,A)}</div>
-<div class="card" style="margin-bottom:14px"><h3>🎯 Metas y logros</h3>${inv>0?`<p class="mu" style="margin:0 0 6px">Recuperación de la inversión inicial (${fmt(inv)}) con el acumulado operativo</p><div class="rec"><i style="width:${rec}%"></i><b>${rec.toFixed(1)}%</b></div>`:''}
+<div class="card" style="margin-bottom:14px"><h3>🎯 Metas y logros</h3>${inv>0?`<p class="mu" style="margin:0 0 6px">Recuperación de la inversión inicial (${fmt(inv)}) con el acumulado operativo</p><div class="rec"><i style="width:${rec}%"></i><b>${rec.toFixed(1)}%</b></div>${explicaInv(L,inv)}`:''}
 <div class="logros"><div><span>✅</span><b>${pos} de ${n}</b><small>meses en positivo</small></div><div><span>🔥</span><b>${racha}</b><small>${racha===1?'mes seguido':'meses seguidos'} en positivo</small></div><div><span>📊</span><b>${fmt(tot(B)/n)}</b><small>balance promedio por mes</small></div><div><span>💰</span><b>${fmt(bestE.e)}</b><small>récord de entradas (${mesC(bestE.m)})</small></div></div></div>`;
 return `<div class="card" style="margin-bottom:14px"><div class="ctl"><b>Ver el balance con:</b>${btn('op','Solo gastos operativos')}${btn('tot','Gastos totales')}<span class="sp"></span><span class="segs">${vb('g','📊 Gráfico')}${vb('t','▦ Tarjetas')}${vb('l','☰ Tabla')}</span></div>
 <p class="mu" style="margin-bottom:0;line-height:1.5"><b>Solo gastos operativos</b> = lo del día a día (gastos marcados "Operativo" + reposición de mercancía): dice si la academia se sostiene sola. <b>Gastos totales</b> = suma también los preoperativos y otros. En ninguno se resta la inversión inicial.</p></div>
 ${metaMes(enCurso?ult.e:0)}<div class="motiva">${msj.map(([e,t],i)=>`<div style="animation-delay:${i*70}ms"><span>${e}</span><p>${t}</p></div>`).join('')}</div>
-<div class="g k">${K('Entradas',fmt(tot('e')),'pos','clases + ventas')}${K(v==='op'?'Gastos operativos':'Gastos totales',fmt(tot(G)),'neg',v==='op'?'operativos + reposición':'operativos + preoperativos + otros')}
+<div class="g k">${K(v==='op'?'Gastos operativos':'Gastos totales',fmt(tot(G)),'neg',v==='op'?'operativos + reposición':'operativos + preoperativos + otros')}${K('Entradas',fmt(tot('e')),'pos','clases + ventas')}
 ${K('Balance '+(v==='op'?'operativo':'total'),fmt(tot(B)),tot(B)<0?'neg':'pos','acumulado hasta hoy')}${K('Meses en positivo',pos+' de '+n,pos*2>=n?'pos':'neg',racha>1?'🔥 racha de '+racha:'')}${K('Inversión inicial',fmt(inv),'','aparte: no se resta')}</div>
 ${cuerpo}
 
@@ -1087,7 +1097,7 @@ return `<div class="card intro">📑 <b>Resumen contable explicado.</b> Responde
 ${inv>0?`<div class="card" style="margin-bottom:14px"><h3>🎯 ¿Cuánto llevas recuperado de la inversión?</h3>
 <div class="rec"><i style="width:${pct}%"></i><b>${pct.toFixed(1)}%</b></div>
 <div class="mil">${[0,25,50,75,100].map(p=>`<span style="left:${p}%">${p}%</span>`).join('')}</div>
-<p style="margin-top:8px;line-height:1.5;font-size:.88rem">${pct>=100?'🎉 <b>¡Ya se recuperó toda la inversión!</b> Desde aquí la utilidad es ganancia.':`Con la utilidad operativa de ${fmt(util)} llevas <b>${pct.toFixed(1)}%</b> de ${fmt(inv)}. Te faltan <b>${fmt(falta)}</b>.`}</p>
+<p class="cexp" style="margin-top:10px">🧮 <b>¿Cómo se calcula?</b> Aquí se usan los valores de la hoja Resumen Contable del Excel: <b>% recuperado = Utilidad operativa (${fmt(util)}) ÷ Total invertido (${fmt(inv)})</b>. El Total invertido es lo que el Excel suma como inversión para abrir. Puede diferir un poco del porcentaje de la pestaña Resumen, que la app calcula mes a mes con las hojas Ingresos, Ventas, Gastos y Mercancía.</p><p style="margin-top:8px;line-height:1.5;font-size:.88rem">${pct>=100?'🎉 <b>¡Ya se recuperó toda la inversión!</b> Desde aquí la utilidad es ganancia.':`Con la utilidad operativa de ${fmt(util)} llevas <b>${pct.toFixed(1)}%</b> de ${fmt(inv)}. Te faltan <b>${fmt(falta)}</b>.`}</p>
 ${meses?`<p class="mu" style="line-height:1.45">⏳ Al ritmo promedio de ${fmt(prom)} de balance operativo por mes (calculado en la app con Ingresos, Ventas, Gastos y Mercancía${cerr.length<L.length?', sin contar el mes en curso':''}), faltarían unos <b>${meses} ${meses===1?'mes':'meses'}</b>. Es solo una estimación.</p>`:''}</div>`:''}
 <div class="g c2">${secs.map((s,i)=>{const mx=Math.max(...s.rows.filter(r=>!r.tot).map(r=>Math.abs(r.n)),1),e=EXP(s.t+' '+s.sub);
 return `<div class="card csec"><h3><span class="num">${i+1}</span>${esc(cap(s.t))||'Detalle'}</h3>${s.sub?`<p class="mu" style="margin-top:-6px">${esc(s.sub)}</p>`:''}${e?`<div class="cexp">${e}</div>`:''}
@@ -1106,6 +1116,28 @@ const foto=(id,mini)=>!id?'':`<span class="fbt" onclick="event.stopPropagation()
 ${F.has(id)?`<span class="chip r" title="Borrar foto" onclick="borrarFoto('${id}')">✕</span>`:''}</span>`;
 function zoom(id,tit=''){const d=document.createElement('div');d.className='lb';
 d.innerHTML=`<figure><img src="/foto/${id}?v=${F.get(id)}"><figcaption><b>${esc(id)}</b> ${esc(tit)}</figcaption></figure><button aria-label="Cerrar">✕</button>`;d.onclick=()=>d.remove();document.body.appendChild(d)}
+// ---- v14b: desglose de la inversión inicial (mismos datos que usa el balance: solo filas con fecha) ----
+function invDesglose(){const INV=/inversi[oó]n inicial/i,cf=r=>/^\d{4}-\d{2}/.test(String(r.Fecha||'')),ca=r=>/^\d{4}-\d{2}/.test(String(r['Fecha Adquisición']||''));
+return[['Gastos marcados "Inversión Inicial" (hoja Gastos)',sum(tabla('gastos').rows.filter(r=>cf(r)&&INV.test(String(r['Clasificación Contable']||''))),'Valor ($)')],
+['Activos fijos marcados "Inversión Inicial" (hoja Activos)',sum(tabla('activos').rows.filter(r=>ca(r)&&INV.test(String(r['Clasificación']||''))),'Valor Total ($)')],
+['Mercancía inicial (hoja Mercancía)',sum(tabla('merc').rows.filter(r=>cf(r)&&INV.test(String(r['Clasificación']||''))),'Costo Total ($)')]]}
+function explicaInv(L,inv){const t=k=>L.reduce((s,x)=>s+x[k],0),aO=L[L.length-1].aO,p=inv>0?aO/inv*100:0,falta=inv-aO;
+return `<div class="cexp" style="margin-top:10px;line-height:1.6">🧮 <b>¿Cómo se calcula este porcentaje?</b><br>
+<b>1. Inversión inicial = ${fmt(inv)}.</b> Es todo lo que en el Excel tiene la clasificación <b>"Inversión Inicial"</b>:<br>
+${invDesglose().map(([k,v])=>`&nbsp;&nbsp;• ${k}: <b>${fmt(v)}</b>`).join('<br>')}<br>
+<b>2. Recuperado = ${fmt(aO)}.</b> Es el acumulado operativo de todos los meses: entradas ${fmt(t('e'))} − gastos operativos ${fmt(t('op'))} − reposición de mercancía ${fmt(t('rep'))}. <i>No</i> se descuentan los gastos preoperativos ni "otros" (${fmt(t('pre')+t('otr'))}), ni la inversión inicial.<br>
+<b>3. Porcentaje = recuperado ÷ inversión = ${fmt(aO)} ÷ ${fmt(inv)} = ${Math.max(0,p).toFixed(1)}%.</b> ${aO<0?'El acumulado operativo está negativo, por eso va en 0%.':falta>0?`Faltan <b>${fmt(falta)}</b>.`:'¡Ya se recuperó todo! 🎉'}</div>`}
+// ---- v14b: promoción 2x1 en ingresos ----
+function promoInfo(){const h=hoja('ingresos'),pc=h?h.cols.find(c=>/promo|2\s*x\s*1|descuento/i.test(c)):null;
+const es=r=>{if(pc){const v=norm(r[pc]??'').trim();return !!v&&!/^(no|0|false|ninguna?|n\/a|-|sin promocion)$/.test(v)}
+ return Object.entries(r).some(([c,v])=>!/^alumna|nombre|apellido/i.test(c)&&typeof v==='string'&&/2\s*x\s*1|promo/i.test(v))};return{pc,es}}
+function tipoClaseCard(ing){const{pc,es}=promoInfo(),g=group(ing,'Tipo','Total ($)'),mx=Math.max(...g.map(x=>x[1]),1);
+const P=ing.filter(es),sp=sum(P,'Total ($)'),sn=sum(ing,'Total ($)')-sp;
+const filas=g.slice(0,8).map(([k,v])=>{const pp=sum(ing.filter(r=>(r.Tipo||'(sin dato)')===k&&es(r)),'Total ($)');
+ return `<div class="br" onclick="ir('ingresos','Tipo',this.dataset.k)" data-k="${esc(k)}"><span>${esc(k)}</span><i style="width:${v/mx*45}%"></i><em>${fmt(v)}</em></div>${pp?`<small class="mu" style="display:block;margin:-4px 0 6px 4px">🎁 promoción ${fmt(pp)} · 💵 normal ${fmt(v-pp)}</small>`:''}`}).join('');
+return `<div class="card"><h3>🤸 Ingresos por tipo de clase</h3>${filas||'<p class="mu">Sin datos</p>'}
+<div class="pz2"><div><small>🎁 Con promoción (2x1)</small><b>${fmt(sp)}</b><small>${P.length} pago(s)</small></div><div><small>💵 Sin promoción</small><b>${fmt(sn)}</b><small>${ing.length-P.length} pago(s)</small></div></div>
+<p class="mu" style="margin-bottom:0;line-height:1.45">${P.length?(pc?`La promoción se toma de la columna <b>${esc(pc)}</b> del Excel.`:'La promoción se detecta porque el pago dice "2x1" o "promo" en alguna columna.'):'⚠️ No encontré pagos marcados como promoción. Para separarlos, agrega en Ingresos Pole una columna <b>Promoción</b> y escribe <b>2x1</b> cuando aplique (o escribe "2x1" en el tipo u observaciones).'}</p></div>`}
 // =================== v14: funciones nuevas ===================
 let EXL=[],AJ={};
 const fch=v=>v?String(v).slice(0,10):'—';
@@ -1131,98 +1163,61 @@ const extra=Object.entries(a).filter(([c,v])=>v!=null&&v!==''&&c!=='nan'&&!OCULT
 modal(`<div class="fich">${F.has(id)?`<img class="ficf" src="/foto/${esc(id)}?w=200&v=${F.get(id)}">`:'<div class="ficf noph">🎓</div>'}
 <div><h3>${esc(nomA(a))}</h3><small class="mu">${esc(id)}</small> ${a.Estado?`<span class="chip">${esc(a.Estado)}</span>`:''}</div></div>
 <div class="fk"><div><small>Total pagado</small><b class="pos">${fmt(tot)}</b></div><div><small>Pagos</small><b>${P.length}</b></div><div><small>Meses con pago</small><b>${meses}</b></div>
-<div><small>Último pago</small><b class="${d!=null&&d>35?'neg':''}">${ul?fch(ul.Fecha):'—'}</b>${d!=null?`<small>hace ${d} días</small>`:''}</div></div>
+<div><small>Último pago</small><b class="${d!=null&&d>35?'neg':''}">${ul?fch(ul.Fecha):'—'}</b>${d!=null?`<small>hace ${d} días</small>`:''}</div>${(()=>{const i=infoAlumnas().find(x=>x.id===String(id));return i?`<div><small>Situación</small><b>${esc(i.sit)}</b>${i.g?`<small>paga cada ~${i.g} días</small>`:''}</div>`:''})()}</div>
 ${tel?`<a class="wa" target="_blank" rel="noopener" href="${waLink(tel,'Hola '+(a.Nombre||'')+' 👋')}">💬 Escribir por WhatsApp</a>`:telCol()?'<p class="mu">Sin teléfono válido en el Excel.</p>':''}
 <h4 style="margin:14px 0 6px">💳 Pagos (${P.length})</h4>${P.length?`<div class="tw" style="max-height:40vh"><table><tr><th>Fecha</th><th>Tipo</th><th>Método</th><th>Valor</th></tr>
 ${P.slice().reverse().map(r=>`<tr><td>${fch(r.Fecha)}</td><td>${esc(r.Tipo||'')}</td><td>${esc(r['Método de Pago']||'')}</td><td><b>${fmt(num(r['Total ($)']))}</b></td></tr>`).join('')}</table></div>`:'<p class="mu">Todavía no tiene pagos registrados en Ingresos.</p>'}
 ${extra.length?`<h4 style="margin:14px 0 6px">📋 Datos</h4><div class="it" style="display:block"><dl>${extra.map(([c,v])=>`<div><dt>${esc(titulo(c))}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`:''}`)}
 
-// ---- Seguimiento: quién no ha pagado y quién se está alejando ----
-function seguimiento(){const s=S.seg??={dias:45,edit:false};const al=tabla('alumnas').rows,P=pagosPorAlumna(),hoy=hoyM(),d=new Date(),pm=new Date(d.getFullYear(),d.getMonth()-1,1),
+// ---- Seguimiento (v14b): alertas por días sin pagar y por cambio de ritmo ----
+const diasAlerta=()=>num(AJ.dias_alerta)||45;
+function infoAlumnas(){const al=tabla('alumnas').rows,P=pagosPorAlumna(),hoy=hoyM(),t=new Date(),pm=new Date(t.getFullYear(),t.getMonth()-1,1),
+ant=pm.getFullYear()+'-'+String(pm.getMonth()+1).padStart(2,'0'),U=diasAlerta();
+return al.map(a=>{const id=String(a['ID Alumna']),p=P[id]||[],ms=new Set(p.map(r=>String(r.Fecha||'').slice(0,7))),ul=p[p.length-1],d=ul?dias(ul.Fecha):null;
+ const fs=[...new Set(p.map(r=>fch(r.Fecha)).filter(f=>f!=='—'))].sort(),gaps=[];for(let i=1;i<fs.length;i++)gaps.push((Date.parse(fs[i])-Date.parse(fs[i-1]))/864e5);
+ const g=gaps.length>=2?Math.round(gaps.slice().sort((x,y)=>x-y)[Math.floor(gaps.length/2)]):null; // ritmo = mediana de días entre pagos (mínimo 3 pagos)
+ const este=ms.has(hoy),antM=ms.has(ant),rompe=!este&&g!=null&&g>=7&&d!=null&&d>Math.max(g*1.5,g+10);
+ const sit=!p.length?'Sin pagos':este?'Al día':d>U?'Alejándose':antM?'Pendiente este mes':'Sin pagar este mes';
+ const niv=d==null||d<=U?'':d>=U*2?'r':d>=U*1.4?'n':'a';
+ return{a,id,n:p.length,ul:ul?fch(ul.Fecha):'',d,este,ant:antM,tel:telDe(a),g,rompe,sit,niv}})}
+const chipDias=x=>x.niv?`<span class="dch ${x.niv}">${x.niv==='r'?'🔴':x.niv==='n'?'🟠':'🟡'} ${x.d} días</span>`:'';
+function seguimiento(){const s=S.seg??={edit:false};const L=infoAlumnas(),U=diasAlerta(),hoy=hoyM(),t=new Date(),pm=new Date(t.getFullYear(),t.getMonth()-1,1),
 ant=pm.getFullYear()+'-'+String(pm.getMonth()+1).padStart(2,'0');
-const L=al.map(a=>{const id=String(a['ID Alumna']),p=P[id]||[],ms=new Set(p.map(r=>String(r.Fecha||'').slice(0,7))),ul=p[p.length-1];
- return{a,id,n:p.length,ul:ul?fch(ul.Fecha):'',d:ul?dias(ul.Fecha):null,este:ms.has(hoy),ant:ms.has(ant),tel:telDe(a)}});
 const az=(x,y)=>nomA(x.a).localeCompare(nomA(y.a),'es');
-const pend=L.filter(x=>x.ant&&!x.este).sort(az),lejos=L.filter(x=>x.d!=null&&x.d>s.dias&&!x.este&&!x.ant).sort((x,y)=>x.d-y.d),nunca=L.filter(x=>!x.n).sort(az),aldia=L.filter(x=>x.este).length;
+const rompe=L.filter(x=>x.rompe).sort((x,y)=>y.d/y.g-x.d/x.g),
+lejos=L.filter(x=>!x.rompe&&x.sit==='Alejándose').sort((x,y)=>y.d-x.d),
+pend=L.filter(x=>!x.rompe&&x.sit==='Pendiente este mes').sort(az),nunca=L.filter(x=>!x.n).sort(az),aldia=L.filter(x=>x.este).length;
 const mC=AJ.msg_cobro||'Hola {nombre} 👋, te recordamos que la mensualidad de {mes} en Pole Dance Rojas Sport está pendiente. ¡Te esperamos en clase! 💪';
 const mR=AJ.msg_regreso||'Hola {nombre} 👋, ¡te extrañamos en Pole Dance Rojas Sport! Hace {dias} días no te vemos. ¿Te apartamos un cupo esta semana? 💚';
-const fill=(t,x)=>t.replace(/\{nombre\}/g,x.a.Nombre||'').replace(/\{mes\}/g,mesL(hoy)).replace(/\{dias\}/g,x.d??'');
+const fill=(m,x)=>m.replace(/\{nombre\}/g,x.a.Nombre||'').replace(/\{mes\}/g,mesL(hoy)).replace(/\{dias\}/g,x.d??'');
 const tc=telCol();
-const fila=(x,t)=>`<div class="sg"><div class="sgn" onclick="ficha(this.dataset.k)" data-k="${esc(x.id)}"><b>${esc(nomA(x.a))}</b><small>${x.ul?'Último pago '+x.ul+' · hace '+x.d+' días':'Sin pagos registrados'} · ${x.n} pago(s)</small></div>
-${t&&x.tel?`<a class="wa sm" target="_blank" rel="noopener" href="${waLink(x.tel,fill(t,x))}" title="Enviar mensaje por WhatsApp">💬 Escribir</a>`:t&&tc?'<span class="chip a" title="Revisa el teléfono en la hoja Alumnas">sin teléfono</span>':''}</div>`;
-const lista=(arr,t,vacio)=>arr.length?arr.map(x=>fila(x,t)).join(''):`<p class="mu">${vacio}</p>`;
-const B=v=>`<button class="seg sm${s.dias===v?' on':''}" onclick="S.seg.dias=${v};pintar()">${v} días</button>`;
-return `<div class="card intro">📲 <b>Seguimiento de alumnas.</b> Aquí ves quién falta por pagar este mes y quién lleva tiempo sin venir, para escribirles a tiempo. Toca un nombre para ver su ficha completa${tc?' o <b>💬 Escribir</b> para abrir WhatsApp con el mensaje listo':''}.</div>
+const fila=(x,m,extra='')=>`<div class="sg"><div class="sgn" onclick="ficha(this.dataset.k)" data-k="${esc(x.id)}"><b>${esc(nomA(x.a))}</b> ${chipDias(x)}
+<small>${x.ul?'Último pago '+x.ul+' · hace '+x.d+' días':'Sin pagos registrados'} · ${x.n} pago(s)${x.g?' · paga cada ~'+x.g+' días':''}</small>${extra}</div>
+${m&&x.tel?`<a class="wa sm" target="_blank" rel="noopener" href="${waLink(x.tel,fill(m,x))}" title="Enviar mensaje por WhatsApp">💬 Escribir</a>`:m&&tc?'<span class="chip a" title="Revisa el teléfono en la hoja Alumnas">sin teléfono</span>':''}</div>`;
+const lista=(arr,m,vacio,ex)=>arr.length?arr.map(x=>fila(x,m,ex?ex(x):'')).join(''):`<p class="mu">${vacio}</p>`;
+const QB=v=>`<button class="seg sm${U===v?' on':''}" onclick="guardarAjustes({dias_alerta:${v}})">${v} días</button>`;
+return `<div class="card intro">📲 <b>Seguimiento de alumnas.</b> Primero salen las que más atención necesitan. Toca un nombre para ver su ficha${tc?' o <b>💬 Escribir</b> para abrir WhatsApp con el mensaje listo':''}.<br>
+<span class="dch a">🟡 más de ${U} días</span> <span class="dch n">🟠 más de ${Math.round(U*1.4)} días</span> <span class="dch r">🔴 más de ${U*2} días</span> sin pagar.</div>
 ${tc?'':`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ Para los botones de WhatsApp agrega en la hoja <b>Alumnas</b> una columna llamada <b>Teléfono</b> con el celular (10 dígitos, ej. 3001234567) y vuelve a subir el Excel.</div>`}
-<div class="g k" style="margin-top:12px"><div class="card kpi" style="cursor:default"><h4>Al día este mes</h4><b class="pos">${aldia}</b><small class="mu">ya pagaron en ${mesL(hoy)}</small></div>
-<div class="card kpi" style="cursor:default"><h4>Pendientes</h4><b class="neg">${pend.length}</b><small class="mu">pagaron en ${mesL(ant)} y aún no este mes</small></div>
-<div class="card kpi" style="cursor:default"><h4>Se están alejando</h4><b>${lejos.length}</b><small class="mu">más de ${s.dias} días sin pagar</small></div>
-<div class="card kpi" style="cursor:default"><h4>Sin pagos</h4><b>${nunca.length}</b><small class="mu">registradas pero sin pagos</small></div></div>
-<div class="g c2"><div class="card"><h3>⏰ Pendientes de ${mesL(hoy)}</h3><p class="mu" style="margin-top:-6px">Pagaron el mes pasado y todavía no este mes. Al comienzo del mes es normal que salgan muchas.</p>${lista(pend,mC,'¡Nadie pendiente! 🎉')}</div>
-<div class="card"><h3>👋 Se están alejando</h3><div class="segs" style="margin:-4px 0 8px">${B(30)}${B(45)}${B(60)}${B(90)}</div><p class="mu" style="margin-top:0">Hace más de ${s.dias} días de su último pago. Un mensaje puede traerlas de vuelta.</p>${lista(lejos,mR,'Nadie en este grupo.')}</div>
+<div class="g k" style="margin-top:12px">
+<div class="card kpi" style="cursor:default;border-top:5px solid var(--bad)"><h4>🚨 Rompieron su ritmo</h4><b class="neg">${rompe.length}</b><small class="mu">eran regulares y ahora se atrasaron</small></div>
+<div class="card kpi" style="cursor:default"><h4>👋 Se están alejando</h4><b>${lejos.length}</b><small class="mu">más de ${U} días sin pagar</small></div>
+<div class="card kpi" style="cursor:default"><h4>⏰ Pendientes</h4><b>${pend.length}</b><small class="mu">pagaron en ${mesL(ant)}, aún no en ${mesL(hoy)}</small></div>
+<div class="card kpi" style="cursor:default"><h4>✅ Al día</h4><b class="pos">${aldia}</b><small class="mu">ya pagaron este mes</small></div>
+<div class="card kpi" style="cursor:default"><h4>🆕 Sin pagos</h4><b>${nunca.length}</b><small class="mu">registradas sin ningún pago</small></div></div>
+<div class="card" style="margin-bottom:14px"><h3>🔔 ¿Desde cuántos días sin pagar quieres la alerta?</h3><p class="mu" style="margin-top:-6px">Ahora: <b>${U} días</b>. Se guarda para todos los teléfonos.</p>
+<div class="ctl">${QB(30)}${QB(45)}${QB(60)}${QB(90)}<input id="diasA" type="number" inputmode="numeric" min="7" max="365" placeholder="Otro" style="width:90px;padding:7px 10px;border:1.5px solid #cbd5e1;border-radius:20px">
+<button class="seg sm" onclick="const v=+$('#diasA').value;if(v>=7&&v<=365)guardarAjustes({dias_alerta:v});else toast('Escribe un número entre 7 y 365')">Guardar</button></div></div>
+<div class="g c2">
+<div class="card" style="border-top:5px solid var(--bad)"><h3>🚨 Rompieron su ritmo</h3><p class="mu" style="margin-top:-6px">Alumnas que pagaban con regularidad (3 pagos o más) y hoy llevan bastante más tiempo del que acostumbran. <b>Son las primeras a las que hay que escribir para no dejarlas ir.</b></p>
+${lista(rompe,mR,'Ninguna alumna regular se ha atrasado. 🎉',x=>`<small class="neg">⚠️ Normalmente paga cada ~${x.g} días y ya lleva ${x.d} (${(x.d/x.g).toFixed(1)} veces su ritmo)</small>`)}</div>
+<div class="card"><h3>👋 Se están alejando</h3><p class="mu" style="margin-top:-6px">Más de ${U} días desde su último pago. Primero las más alejadas.</p>${lista(lejos,mR,'Nadie en este grupo.')}</div>
+<div class="card"><h3>⏰ Pendientes de ${mesL(hoy)}</h3><p class="mu" style="margin-top:-6px">Pagaron el mes pasado y todavía no este mes. Al comienzo del mes es normal que salgan muchas.</p>${lista(pend,mC,'¡Nadie pendiente! 🎉')}</div>
 ${nunca.length?`<div class="card"><h3>🆕 Registradas sin pagos</h3><p class="mu" style="margin-top:-6px">Están en la hoja Alumnas pero no tienen pagos en Ingresos.</p>${lista(nunca,'','')}</div>`:''}
 <div class="card"><h3>✉️ Mensajes de WhatsApp</h3><p class="mu" style="margin-top:-6px">Puedes cambiarlos. Usa <b>{nombre}</b>, <b>{mes}</b> y <b>{dias}</b> y la app los reemplaza por los datos de cada alumna.</p>
-${s.edit?`<label class="fsel">Recordatorio de pago<textarea id="mC" rows="3">${esc(mC)}</textarea></label><label class="fsel" style="margin-top:8px">Para las que se están alejando<textarea id="mR" rows="3">${esc(mR)}</textarea></label>
+${s.edit?`<label class="fsel">Recordatorio de pago (pendientes)<textarea id="mC" rows="3">${esc(mC)}</textarea></label><label class="fsel" style="margin-top:8px">Para las que se alejan o rompieron su ritmo<textarea id="mR" rows="3">${esc(mR)}</textarea></label>
 <div class="ctl" style="margin-top:8px"><button class="seg on" onclick="S.seg.edit=false;guardarAjustes({msg_cobro:$('#mC').value,msg_regreso:$('#mR').value})">💾 Guardar</button><button class="seg" onclick="S.seg.edit=false;pintar()">Cancelar</button></div>`
 :`<div class="tips" style="flex-direction:column;align-items:stretch"><span>⏰ ${esc(mC)}</span><span>👋 ${esc(mR)}</span></div><button class="seg sm" style="margin-top:8px" onclick="S.seg.edit=true;pintar()">✏️ Cambiar mensajes</button>`}</div></div>`}
-
-// ---- Anotar pagos: pegar mensajes de WhatsApp y armar las filas de Ingresos ----
-function interpretar(txt){const h=hoja('ingresos');if(!h)return[];const cols=h.cols.filter(c=>c!=='nan'),man=cols.filter(c=>!/\(auto\)/i.test(c));
-const ing=tabla('ingresos').rows,al=tabla('alumnas').rows;
-const cId=man[0],cF=man.find(c=>/^fecha/i.test(c)),cA=man.find(c=>/^alumna/i.test(c)),cT=man.find(c=>/^tipo/i.test(c)),cM=man.find(c=>/m[eé]todo/i.test(c)),
-cV=man.find(c=>/total|valor|monto/i.test(c)&&/\$/.test(c))||man.find(c=>/total|valor|monto|precio/i.test(c)),cC=man.find(c=>/^cant/i.test(c));
-const ids=ing.map(r=>String(r[cId]??'')),ult=ids.map(v=>v.match(/^(.*?)(\d+)$/)).filter(Boolean).sort((a,b)=>+a[2]-+b[2]).pop();let sig=ult?+ult[2]:0;
-const nuevoId=()=>{sig++;return ult?ult[1]+String(sig).padStart(ult[2].length,'0'):''};
-const uniq=c=>[...new Set(ing.map(r=>r[c]).filter(Boolean).map(String))];
-const metodos=cM?uniq(cM):[],tipos=cT?uniq(cT):[];
-const nombreEnIng={};ing.forEach(r=>{const k=String(r['ID Alumna (auto)']||'');if(k.startsWith('A-')&&cA&&r[cA])nombreEnIng[k]=String(r[cA])});
-const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const pre=/^\[?(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})[,\s]/;
-let msgs=[];const lines=String(txt).split(/\r?\n/);
-if(lines.some(l=>pre.test(l.trim()))){lines.forEach(l=>{if(pre.test(l.trim())||!msgs.length)msgs.push(l);else msgs[msgs.length-1]+='\n'+l})}
-else msgs=String(txt).split(/\n\s*\n/);
-msgs=msgs.map(m=>m.trim()).filter(Boolean);
-const PALABRA=(t,w)=>new RegExp('(^|[^a-z])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z]|$)').test(t);
-return msgs.map(m=>{const v={},av=[];let t=m,fecha=null,quien='';
- const pf=t.match(/^\[?(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}),?\s*([\d:]+\s*(?:[ap]\.?\s?m\.?)?)?\]?\s*(?:-\s*)?([^:\n]{2,40}):/i);
- if(pf){quien=pf[3];t=t.slice(pf[0].length)}
- const fm=m.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
- if(fm){let y=+fm[3];if(y<100)y+=2000;const dd=new Date(y,+fm[2]-1,+fm[1]);if(!isNaN(dd)&&+fm[2]<=12)fecha=iso(dd)}
- if(!fecha){const dd=new Date();if(/\bayer\b/i.test(t))dd.setDate(dd.getDate()-1);fecha=iso(dd);av.push('fecha de hoy (el mensaje no traía fecha)')}
- const tn=norm(t),todo=norm(quien+' '+t);
- // valor
- const sinF=t.replace(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/g,' ').replace(/\b\d{1,2}:\d{2}\b/g,' ').replace(/\b3\d{9}\b/g,' ');
- let val=null;const mm=sinF.match(/\$?\s?\d{1,3}(?:[.,]\d{3})+(?![\d])/);
- if(mm)val=+mm[0].replace(/[^\d]/g,'');else{const k=sinF.match(/(\d+(?:[.,]\d+)?)\s*(mil|k)\b/i);if(k)val=Math.round(parseFloat(k[1].replace(',','.'))*1000);
- else{const n=(sinF.match(/\b\d{4,7}\b/g)||[]).map(Number).filter(x=>x>=5000);if(n.length)val=n[0]}}
- // método
- let met='';for(const x of metodos)if(tn.includes(norm(x))){met=x;break}
- if(!met){const SIN=[['nequi',['nequi']],['daviplata',['daviplata','davi plata']],['efectivo',['efectivo','cash','en mano']],['transferencia',['transferencia','transf','bancolombia','consign']]];
-  for(const[k,ws]of SIN)if(ws.some(w=>tn.includes(w))){met=metodos.find(x=>norm(x).includes(k))||k[0].toUpperCase()+k.slice(1);break}}
- // tipo
- let tip='';let best=0;for(const x of tipos){const ws=norm(x).split(/\s+/).filter(w=>w.length>=4),hit=ws.filter(w=>tn.includes(w.slice(0,Math.max(4,w.length-2)))).length;if(hit>best){best=hit;tip=x}}
- // alumna
- const sc=al.map(a=>{const nn=norm(a.Nombre||'').split(/\s+/).filter(w=>w.length>=3),aa=norm(a.Apellidos||'').split(/\s+/).filter(w=>w.length>=3);
-  return{a,p:nn.filter(w=>PALABRA(todo,w)).length*2+aa.filter(w=>PALABRA(todo,w)).length}}).filter(x=>x.p>=2).sort((x,y)=>y.p-x.p);
- let alu=null;if(sc.length&&(sc.length===1||sc[0].p>sc[1].p))alu=sc[0].a;else if(sc.length)av.push('varias alumnas posibles: '+sc.slice(0,3).map(x=>nomA(x.a)).join(', '));
- if(cId)v[cId]=nuevoId();if(cF)v[cF]=fecha;if(cA)v[cA]=alu?(nombreEnIng[String(alu['ID Alumna'])]||nomA(alu)):'';if(cT)v[cT]=tip;if(cM)v[cM]=met;if(cV)v[cV]=val??'';if(cC&&cC!==cV)v[cC]=1;
- if(!alu&&!sc.length)av.push('no reconocí la alumna');if(val==null)av.push('no encontré el valor');if(!met)av.push('falta método de pago');if(!tip)av.push('falta tipo');
- return{v,av,orig:m}})}
-function anotar(){const s=S.an??={txt:'',filas:null};const h=hoja('ingresos'),hn=Object.keys(D).find(n=>norm(n).includes('ingresos'))||'Ingresos';
-const man=h?h.cols.filter(c=>c!=='nan'&&!/\(auto\)/i.test(c)):[];
-const tabl=()=>`<div class="card" style="margin-top:12px"><h3>✅ Filas listas (${s.filas.length})</h3><p class="mu" style="margin-top:-6px">Revisa y corrige tocando cualquier celda. Lo amarillo falta o está por confirmar.</p>
-<div class="tw"><table><thead><tr>${man.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
-${s.filas.map((f,i)=>`<tr>${man.map(c=>`<td contenteditable="true" class="${f.v[c]===''||f.v[c]==null?'vac':''}" oninput="S.an.filas[${i}].v[this.dataset.c]=this.textContent;this.classList.toggle('vac',!this.textContent.trim())" data-c="${esc(c)}">${esc(f.v[c]??'')}</td>`).join('')}</tr>
-${f.av.length?`<tr><td colspan="${man.length}" class="avn">⚠️ ${esc(f.av.join(' · '))}<br><small>«${esc(f.orig.slice(0,140))}${f.orig.length>140?'…':''}»</small></td></tr>`:''}`).join('')}</tbody></table></div>
-<div class="ctl" style="margin-top:10px"><button class="seg on" onclick="copiarFilas()">📋 Copiar filas para pegar en Excel</button></div>
-<p class="mu" style="line-height:1.5">Se copian estas columnas, en este orden: <b>${man.map(esc).join(' · ')}</b>. En el Excel ubícate en la primera columna de una fila vacía de <b>${esc(hn)}</b> y pega. <b>Ojo:</b> si en tu hoja hay columnas con fórmula en medio de estas, pega por partes para no borrar las fórmulas. Las columnas "(auto)" se llenan solas.</p></div>`;
-return `<div class="card intro">📝 <b>Anotar pagos desde WhatsApp.</b> Copia los mensajes de pago (uno o varios) y pégalos aquí. La app reconoce la alumna, el valor, la fecha, el método de pago y el tipo, y arma las filas con las columnas de tu hoja <b>${esc(hn)}</b>. Tú revisas y las pegas en el Excel: <b>la app no cambia el Excel por su cuenta</b>.</div>
-<div class="card" style="margin-top:12px"><textarea id="wtxt" rows="7" style="width:100%;padding:12px;border:1.5px solid #cbd5e1;border-radius:14px;font-size:.9rem" placeholder="Ejemplo:&#10;[29/11/26, 3:15 p. m.] Ana Ruiz: Hola, ya te pagué la mensualidad, 150.000 por Nequi">${esc(s.txt)}</textarea>
-<div class="ctl" style="margin-top:8px"><button class="seg on" onclick="S.an.txt=$('#wtxt').value;S.an.filas=interpretar(S.an.txt);pintar();if(!S.an.filas.length)toast('No encontré mensajes en el texto')">✨ Organizar</button><button class="seg" onclick="S.an={txt:'',filas:null};pintar()">Limpiar</button></div></div>
-${s.filas&&s.filas.length?tabl():''}`}
-
-function copiarFilas(){const h=hoja('ingresos'),man=h.cols.filter(c=>c!=='nan'&&!/\(auto\)/i.test(c));
-copiar(S.an.filas.map(f=>man.map(c=>String(f.v[c]??'').replace(/[\t\n]/g,' ')).join('\t')).join('\n'))}
 // ---- Meta del mes ----
 function metaMes(e){const meta=num(AJ.meta),d=new Date(),dm=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),dia=d.getDate();
 if(S.metaEdit||!meta)return `<div class="card" style="margin-bottom:14px"><h3>🎯 Meta de entradas del mes</h3><p class="mu" style="margin-top:-6px">Escribe cuánto quieres que entre este mes (clases + ventas) y la app te muestra cómo vas. Se guarda para todos los teléfonos.</p>
@@ -1335,7 +1330,8 @@ if(r.ok){F.set(id,j.v);pintar();toast('✅ Foto guardada')}else toast('❌ '+(j.
 async function borrarFoto(id){if(!confirm('¿Borrar esta foto?'))return;const r=await fetch('/fotos/'+id,{method:'DELETE'});if(r.ok){F.delete(id);pintar()}}
 function orden(id,c){const s=S[id];s.asc=s.sc===c?-s.asc:1;s.sc=c;pintar()}
 function repintar(id){const p=$('#q').selectionStart;pintar();const q=$('#q');q.focus();q.setSelectionRange(p,p)}
-function pintar(){$('#nav').innerHTML=Object.entries(T).map(([k,t])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';pintar();scrollTo({top:0,behavior:'smooth'})">${t.n}</button>`).join('');
+function pintar(){try{const I=infoAlumnas(),k=I.filter(x=>x.rompe||x.sit==='Alejándose').length;T.seg.n='📲 Seguimiento'+(k?' 🔴'+k:'')}catch(e){}
+$('#nav').innerHTML=Object.entries(T).map(([k,t])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';pintar();scrollTo({top:0,behavior:'smooth'})">${t.n}</button>`).join('');
 $('#main').innerHTML=tab==='resumen'?resumen():vista(tab);$('#nav .on')?.scrollIntoView({inline:'center',block:'nearest'});
 document.querySelectorAll('.chartw').forEach(c=>c.scrollLeft=c.scrollWidth)}
 async function api(u){const r=await fetch(u);if(r.status===401){location.href='/login';throw new Error('Sesión vencida')}
