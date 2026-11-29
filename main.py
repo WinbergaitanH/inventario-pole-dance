@@ -1246,7 +1246,13 @@ function textoMes(d){return `📊 Pole Dance Rojas Sport — ${mesL(d.m)}${d.m==
 🔴 Gastos: ${fmt(d.g)}
 ${d.b<0?'🔻':'✅'} Balance del mes: ${fmt(d.b)}
 🎓 Alumnas que pagaron: ${d.al} (nuevas: ${d.nuevas})
-🛒 Prendas vendidas: ${d.uds}`}
+🛒 Prendas vendidas: ${d.uds}${lineaMeta(d)}`}
+// línea de la meta para el resumen compartido (solo si hay meta guardada)
+function lineaMeta(d){const meta=num(AJ.meta);if(!meta)return '';const p=d.e/meta*100;
+if(p>=100)return `\n🎯 Meta: ${fmt(meta)} → ¡cumplida! (${p.toFixed(0)}%) 🎉`;
+if(d.m!==hoyM())return `\n🎯 Meta: ${fmt(meta)} → se llegó al ${p.toFixed(0)}% (faltaron ${fmt(meta-d.e)})`;
+const t=new Date(),dm=new Date(t.getFullYear(),t.getMonth()+1,0).getDate(),proy=d.e/t.getDate()*dm;
+return `\n🎯 Meta: ${fmt(meta)} → vamos en ${p.toFixed(0)}%, faltan ${fmt(meta-d.e)} en ${dm-t.getDate()} ${dm-t.getDate()===1?'día':'días'}\n📈 A este ritmo cerraríamos en ${fmt(proy)}`}
 function compartirMes(m){const ms=datosBal().map(x=>x.m).reverse();if(!ms.length){toast('No hay meses con datos');return}m=m||ms[0];const d=datosMes(m);
 document.querySelectorAll('.lb').forEach(x=>x.remove());
 modal(`<h3>📤 Compartir resumen del mes</h3><select class="gsel" style="margin:10px 0;padding:8px" onchange="compartirMes(this.value)">${ms.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mesL(x)}</option>`).join('')}</select>
@@ -1262,6 +1268,8 @@ const fila=(y,t,v,col,sub)=>{x.fillStyle='#ffffff';x.beginPath();x.roundRect(80,
  x.fillStyle=col;x.font='bold 66px system-ui,sans-serif';x.fillText(v,120,y+135);if(sub){x.fillStyle='#64748b';x.font='30px system-ui,sans-serif';x.textAlign='right';x.fillText(sub,960,y+135);x.textAlign='left'}};
 fila(300,'🟢 Entradas',fmt(d.e),'#15803d','clases '+cmp(d.cl)+' · ventas '+cmp(d.ve));fila(500,'🔴 Gastos',fmt(d.g),'#dc2626','sin inversión inicial');
 fila(700,'⚖️ Balance del mes',fmt(d.b),d.b<0?'#dc2626':'#15803d','');fila(900,'🎓 Alumnas que pagaron',String(d.al),'#1e3a8a','nuevas: '+d.nuevas+' · prendas vendidas: '+d.uds);
+const meta=num(AJ.meta);if(meta){const p=d.e/meta*100;x.fillStyle='#fff';x.font='600 36px system-ui,sans-serif';x.fillText('🎯 Meta '+fmt(meta)+' · '+(p>=100?'¡cumplida! 🎉':p.toFixed(0)+'%'),80,1130);
+ x.fillStyle='#ffffff33';x.beginPath();x.roundRect(80,1155,920,40,20);x.fill();const gg=x.createLinearGradient(80,0,1000,0);gg.addColorStop(0,'#22a94b');gg.addColorStop(1,'#4ade80');x.fillStyle=gg;x.beginPath();x.roundRect(80,1155,Math.max(40,920*Math.min(1,p/100)),40,20);x.fill()}
 x.fillStyle='#cbd5e1';x.font='28px system-ui,sans-serif';x.fillText('Generado el '+new Date().toLocaleDateString('es-CO'),80,1270);
 c.toBlob(async b=>{const f=new File([b],'Resumen_'+m+'.png',{type:'image/png'});
  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Resumen '+mesL(m)});return}}catch(e){if(e.name==='AbortError')return}
