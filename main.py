@@ -805,7 +805,7 @@ return `<div class="card intro">👋 <b>Aquí está todo el negocio en una sola 
 ${agot||ult?`<div class="card" style="margin:10px 0;border-left:5px solid var(--bad);cursor:pointer" onclick="ir('stock','Estado','Agotado')">👗 Inventario: <b>${agot}</b> producto(s) agotado(s) y <b>${ult}</b> en su última unidad. Toca para verlos.</div>`:''}
 ${(()=>{const I=infoAlumnas(),r=I.filter(x=>x.rompe).length,l=I.filter(x=>!x.rompe&&x.sit==='Alejándose').length;return r+l?`<div class="card" style="margin:10px 0;border-left:5px solid var(--bad);cursor:pointer" onclick="tab='seg';pintar();scrollTo({top:0})">🚨 <b>${r+l} alumna(s) necesitan seguimiento:</b> ${r?r+' rompieron su ritmo de pago':''}${r&&l?' y ':''}${l?l+' llevan más de '+diasAlerta()+' días sin pagar':''}. Toca para verlas.</div>`:''})()}
 ${sinAsignar?`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ ${sinAsignar} ingreso(s) sin alumna reconocida. Revísalos en el Excel (celda roja en la columna Alumna).</div>`:''}
-${SEC('1','💰 ¿Cómo va la plata?','<b>Gastos desde que opera</b> = gastos operativos + <b>costo de las prendas vendidas</b> + otros. Así a las ventas solo se les cuenta su ganancia y no se cree que entró más de lo que entró; las prendas sin vender son inventario. <b>Entradas</b> = pagos de clases + ventas de mercancía. <b>Balance a la fecha</b> = entradas − gastos: si está en rojo, la operación ha costado más de lo que ha entrado. Los <b>preoperativos</b> cuentan como <b>inversión inicial</b>: se muestran aparte y no se restan.')}
+${SEC('1','💰 ¿Cómo va la plata?','<b>Gastos desde que opera</b> = gastos operativos + <b>reposición de stock</b> + otros. La <b>mercancía inicial</b> es inversión inicial. Abajo está el detalle de la ropa: cuánto dejaron de verdad las prendas y cuánta plata hay en prendas sin vender. <b>Entradas</b> = pagos de clases + ventas de mercancía. <b>Balance a la fecha</b> = entradas − gastos: si está en rojo, la operación ha costado más de lo que ha entrado. Los <b>preoperativos</b> cuentan como <b>inversión inicial</b>: se muestran aparte y no se restan.')}
 ${balance()}
 ${SEC('2','🎓 Alumnas e inventario','Cuántas alumnas tienes, cuántas llegaron por primera vez (nuevas) y cuántas repiten (recurrentes), qué tienes para vender y cuánto valen los equipos de la academia.')}
 <div class="g k">${K('Alumnas',al.length,'alumnas','','registradas en el Excel')}${K('Nuevas / Recurrentes',nuevas+' / '+rec,'alumnas','','primera vez / repiten')}${K('Unidades en stock',sum(st,'Stock'),'stock','',st.length+' productos')}${K('Valor activos',fmt(sum(ac,'Valor Total ($)')),'activos','','equipos y muebles')}</div>
@@ -1011,16 +1011,16 @@ return `<div class="gv">${P.join('')||'<p class="mu">No hay columnas para grafic
 // costo promedio por prenda = todo lo comprado de ese código (inicial + reposiciones) ÷ unidades compradas
 function costoUnit(){const K=v=>String(v??'').trim().toUpperCase(),m={};tabla('merc').rows.forEach(r=>{const k=K(r['Código Prenda']);if(!k)return;const x=m[k]??={q:0,c:0};x.q+=num(r['Cantidad (+)']);x.c+=num(r['Costo Total ($)'])});
 const cu={};for(const k in m)cu[k]=m[k].q?m[k].c/m[k].q:0;return cu}
-// Balance con criterio contable: a las ventas se les resta el COSTO de las prendas vendidas (no lo comprado); la mercancía sin vender es inventario
-function datosBal(){const M={},add=(m,k,v)=>{if(!m||!v)return;(M[m]??={cl:0,ve:0,op:0,cv:0,pre:0,otr:0,inv:0,mc:0,mi:0})[k]+=v};const cu=costoUnit();
+// Balance: la reposición de stock es gasto; la mercancía inicial es inversión inicial; el costo de lo vendido (cv) es solo informativo
+function datosBal(){const M={},add=(m,k,v)=>{if(!m||!v)return;(M[m]??={cl:0,ve:0,op:0,rep:0,cv:0,pre:0,otr:0,inv:0,mc:0,mi:0})[k]+=v};const cu=costoUnit();
 const mes=v=>String(v||'').slice(0,7),INV=/inversi[oó]n inicial/i;
 tabla('ingresos').rows.forEach(r=>add(mes(r.Fecha),'cl',num(r['Total ($)'])));
 tabla('ventas').rows.forEach(r=>{const m=mes(r.Fecha);add(m,'ve',num(r['Total Venta ($)']));add(m,'cv',num(r['Cant. Vendida (-)'])*(cu[String(r['Código Prenda']??'').trim().toUpperCase()]||0))});
 tabla('gastos').rows.forEach(r=>{const c=String(r['Clasificación Contable']||'');add(mes(r.Fecha),INV.test(c)?'inv':/^operativo/i.test(c)?'op':/preoperativo/i.test(c)?'pre':'otr',num(r['Valor ($)']))});
-tabla('merc').rows.forEach(r=>{const c=String(r['Clasificación']||''),m=mes(r.Fecha),v=num(r['Costo Total ($)']);add(m,'mc',v);if(INV.test(c))add(m,'mi',v)});
+tabla('merc').rows.forEach(r=>{const c=String(r['Clasificación']||''),m=mes(r.Fecha),v=num(r['Costo Total ($)']);add(m,'mc',v);if(INV.test(c)){add(m,'mi',v);add(m,'inv',v)}else add(m,'rep',v)});
 tabla('activos').rows.forEach(r=>add(mes(r['Fecha Adquisición']),INV.test(String(r['Clasificación']||''))?'inv':'otr',num(r['Valor Total ($)'])));
 const ms=Object.keys(M).sort();let aO=0,aT=0;
-const L=ms.map(m=>{const x=M[m],e=x.cl+x.ve,gO=x.op+x.cv,gT=gO+x.otr;aO+=e-gO;aT+=e-gT;return{m,...x,e,gO,gT,bO:e-gO,bT:e-gT,aO,aT}});return L}
+const L=ms.map(m=>{const x=M[m],e=x.cl+x.ve,gO=x.op+x.rep,gT=gO+x.otr;aO+=e-gO;aT+=e-gT;return{m,...x,e,gO,gT,bO:e-gO,bT:e-gT,aO,aT}});return L}
 function balance(){const L=datosBal();
 if(!L.length)return '<div class="card">No hay movimientos con fecha.</div>';
 const v=S.balv||'tot',G=v==='op'?'gO':'gT',B=v==='op'?'bO':'bT',A=v==='op'?'aO':'aT',modo=S.balmodo||'g';
@@ -1050,15 +1050,15 @@ if(modo==='t')cuerpo=`<div class="meses">${[...L].reverse().map((x,i,arr)=>{cons
 <div class="mcb"><span>Gastos</span><i style="width:${x[G]/mxE*100}%;background:linear-gradient(90deg,#fca5a5,#dc2626)"></i><em>${fmt(x[G])}</em></div>
 <div class="mcf"><div><small>Balance</small><b class="${x[B]<0?'neg':'pos'}">${fmt(x[B])}</b></div><div><small>Acumulado</small><b class="${x[A]<0?'neg':'pos'}">${fmt(x[A])}</b></div>${d!=null?`<div><small>Entradas vs mes ant.</small><b class="${d<0?'neg':'pos'}">${pctTxt(d)}</b></div>`:''}</div>
 ${x.inv+x.pre?`<small class="mu" style="display:block;margin:8px 0 0">🟣 Inversión inicial y preoperativos (aparte): ${fmt(x.inv+x.pre)}</small>`:''}</div>`}).join('')}</div>`;
-else if(modo==='l')cuerpo=`<div class="card"><h3>🧾 Detalle mes a mes</h3><div class="tw"><table class="bal"><thead><tr><th>Mes</th><th class="e">Entradas</th><th>Gastos operativos</th><th>Costo prendas vendidas</th><th>Otros</th><th class="s">Gastos desde que opera</th><th class="iv">Preoperativos (inversión)</th><th class="iv">Inversión inicial</th><th class="b">Balance solo operativo</th><th class="b">Balance del mes</th><th>Acum. solo operativo</th><th>Balance a la fecha</th></tr></thead>
-<tbody>${L.map(x=>`<tr style="cursor:pointer" onclick="irMes('${x.m}')"><td><b>${mesC(x.m)}</b></td><td class="e">${fmt(x.e)}</td><td>${fmt(x.op)}</td><td>${fmt(x.cv)}</td><td>${fmt(x.otr)}</td><td class="s">${fmt(x.gT)}</td><td class="iv">${fmt(x.pre)}</td><td class="iv">${fmt(x.inv)}</td><td class="b ${x.bO<0?'neg':'pos'}">${fmt(x.bO)}</td><td class="b ${x.bT<0?'neg':'pos'}">${fmt(x.bT)}</td><td class="${x.aO<0?'neg':'pos'}">${fmt(x.aO)}</td><td class="${x.aT<0?'neg':'pos'}">${fmt(x.aT)}</td></tr>`).join('')}
-<tr class="tt"><td>Total</td><td class="e">${fmt(tot('e'))}</td><td>${fmt(tot('op'))}</td><td>${fmt(tot('cv'))}</td><td>${fmt(tot('otr'))}</td><td class="s">${fmt(tot('gT'))}</td><td class="iv">${fmt(tot('pre'))}</td><td class="iv">${fmt(tot('inv'))}</td><td class="${tot('bO')<0?'neg':'pos'}">${fmt(tot('bO'))}</td><td class="${tot('bT')<0?'neg':'pos'}">${fmt(tot('bT'))}</td><td></td><td></td></tr></tbody></table></div></div>`;
+else if(modo==='l')cuerpo=`<div class="card"><h3>🧾 Detalle mes a mes</h3><div class="tw"><table class="bal"><thead><tr><th>Mes</th><th class="e">Entradas</th><th>Gastos operativos</th><th>Reposición de stock</th><th>Otros</th><th class="s">Gastos desde que opera</th><th class="iv">Preoperativos (inversión)</th><th class="iv">Inversión inicial (incluye mercancía inicial)</th><th class="b">Balance solo operativo</th><th class="b">Balance del mes</th><th>Acum. solo operativo</th><th>Balance a la fecha</th></tr></thead>
+<tbody>${L.map(x=>`<tr style="cursor:pointer" onclick="irMes('${x.m}')"><td><b>${mesC(x.m)}</b></td><td class="e">${fmt(x.e)}</td><td>${fmt(x.op)}</td><td>${fmt(x.rep)}</td><td>${fmt(x.otr)}</td><td class="s">${fmt(x.gT)}</td><td class="iv">${fmt(x.pre)}</td><td class="iv">${fmt(x.inv)}</td><td class="b ${x.bO<0?'neg':'pos'}">${fmt(x.bO)}</td><td class="b ${x.bT<0?'neg':'pos'}">${fmt(x.bT)}</td><td class="${x.aO<0?'neg':'pos'}">${fmt(x.aO)}</td><td class="${x.aT<0?'neg':'pos'}">${fmt(x.aT)}</td></tr>`).join('')}
+<tr class="tt"><td>Total</td><td class="e">${fmt(tot('e'))}</td><td>${fmt(tot('op'))}</td><td>${fmt(tot('rep'))}</td><td>${fmt(tot('otr'))}</td><td class="s">${fmt(tot('gT'))}</td><td class="iv">${fmt(tot('pre'))}</td><td class="iv">${fmt(tot('inv'))}</td><td class="${tot('bO')<0?'neg':'pos'}">${fmt(tot('bO'))}</td><td class="${tot('bT')<0?'neg':'pos'}">${fmt(tot('bT'))}</td><td></td><td></td></tr></tbody></table></div></div>`;
 else cuerpo=`<div class="card" style="margin-bottom:14px"><h3>📊 Entradas vs ${v==='op'?'gastos operativos':'gastos desde que opera'} <small class="mu">(barra verde = lo que entró, roja = lo que salió, arriba el resultado del mes · toca un mes para ver el detalle)</small></h3>${combo(L,G,B,'irMes')}</div>
 <div class="card" style="margin-bottom:14px"><h3>📈 Acumulado ${v==='op'?'operativo':'total'} <small class="mu">(lo que llevas sumado mes a mes: si la línea sube, el negocio va acumulando plata; si baja, se está gastando más de lo que entra)</small></h3>${acumulado(L,A)}</div>
 <div class="card" style="margin-bottom:14px"><h3>🎯 Metas y logros</h3>${inv>0?`<p class="mu" style="margin:0 0 6px">Recuperación de la inversión inicial (${fmt(inv)}, incluye preoperativos) con el balance desde que opera</p><div class="rec"><i style="width:${rec}%"></i><b>${rec.toFixed(1)}%</b></div>${explicaInv(L,inv)}`:''}
 <div class="logros"><div><span>✅</span><b>${pos} de ${n}</b><small>meses en positivo</small></div><div><span>🔥</span><b>${racha}</b><small>${racha===1?'mes seguido':'meses seguidos'} en positivo</small></div><div><span>📊</span><b>${fmt(tot(B)/n)}</b><small>balance promedio por mes</small></div><div><span>💰</span><b>${fmt(bestE.e)}</b><small>récord de entradas (${mesC(bestE.m)})</small></div></div></div>`;
-return `<div class="card" style="margin-bottom:14px"><div class="ctl"><b>Gráficos con:</b>${btn('tot','Todos los gastos desde que opera')}${btn('op','Solo operativos + costo de prendas')}<span class="sp"></span><span class="segs">${vb('g','📊 Gráfico')}${vb('t','▦ Tarjetas')}${vb('l','☰ Tabla')}</span></div>
-<p class="mu" style="margin-bottom:0;line-height:1.5"><b>Todos los gastos desde que opera</b> = operativos + costo de las prendas vendidas + otros. <b>Solo operativos + costo de prendas</b> = deja por fuera los "otros". A las ventas se les resta lo que <b>costaron las prendas vendidas</b>, no lo comprado: lo que no se ha vendido es inventario. En ninguno se restan los preoperativos ni la inversión inicial.</p></div>
+return `<div class="card" style="margin-bottom:14px"><div class="ctl"><b>Gráficos con:</b>${btn('tot','Todos los gastos desde que opera')}${btn('op','Solo operativos + reposición')}<span class="sp"></span><span class="segs">${vb('g','📊 Gráfico')}${vb('t','▦ Tarjetas')}${vb('l','☰ Tabla')}</span></div>
+<p class="mu" style="margin-bottom:0;line-height:1.5"><b>Todos los gastos desde que opera</b> = operativos + reposición de stock + otros. <b>Solo operativos + reposición</b> = deja por fuera los "otros". La mercancía inicial es inversión inicial; la reposición de stock se resta como gasto. En ninguno se restan los preoperativos ni la inversión inicial.</p></div>
 ${cuentaBal(L)}${cuentaRopa(L)}
 ${metaMes(enCurso?ult.e:0)}<div class="motiva">${msj.map(([e,t],i)=>`<div style="animation-delay:${i*70}ms"><span>${e}</span><p>${t}</p></div>`).join('')}</div>
 ${cuerpo}
@@ -1069,52 +1069,57 @@ const f=r=>String(r.Fecha||r['Fecha Adquisición']||'').startsWith(m),INV=/inver
 const ga=tabla('gastos').rows.filter(f),ing=tabla('ingresos').rows.filter(f),ve=tabla('ventas').rows.filter(f),me=tabla('merc').rows.filter(f),ac=tabla('activos').rows.filter(f);
 const et=c=>INV.test(c)?'inv.':/^operativo/i.test(c)?'op.':/preoperativo/i.test(c)?'preop.':'otro';
 const gastos=group(ga.filter(r=>!INV.test(String(r['Clasificación Contable']||''))&&!/preoperativo/i.test(String(r['Clasificación Contable']||''))).map(r=>({...r,k:(r['Categoría']||'(sin categoría)')+' ('+et(String(r['Clasificación Contable']||''))+')'})),'k','Valor ($)');
-const cu=costoUnit(),cvm=ve.reduce((s,r)=>s+num(r['Cant. Vendida (-)'])*(cu[String(r['Código Prenda']??'').trim().toUpperCase()]||0),0);if(cvm)gastos.push(['Costo de las prendas vendidas',cvm]);const otA=sum(ac.filter(r=>!INV.test(String(r['Clasificación']||''))),'Valor Total ($)');if(otA)gastos.push(['Activos comprados después de abrir',otA]);const mcm=sum(me,'Costo Total ($)');
-const invI=[['Gastos preoperativos',sum(ga.filter(r=>/preoperativo/i.test(String(r['Clasificación Contable']||''))),'Valor ($)')],['Gastos marcados Inversión Inicial',sum(ga.filter(r=>INV.test(String(r['Clasificación Contable']||''))),'Valor ($)')],['Activos fijos',sum(ac.filter(r=>INV.test(String(r['Clasificación']||''))),'Valor Total ($)')]].filter(x=>x[1]);
+const repm=sum(me.filter(r=>!INV.test(String(r['Clasificación']||''))),'Costo Total ($)');if(repm)gastos.push(['Reposición de stock (mercancía)',repm]);const otA=sum(ac.filter(r=>!INV.test(String(r['Clasificación']||''))),'Valor Total ($)');if(otA)gastos.push(['Activos comprados después de abrir',otA]);
+const invI=[['Gastos preoperativos',sum(ga.filter(r=>/preoperativo/i.test(String(r['Clasificación Contable']||''))),'Valor ($)')],['Gastos marcados Inversión Inicial',sum(ga.filter(r=>INV.test(String(r['Clasificación Contable']||''))),'Valor ($)')],['Activos fijos',sum(ac.filter(r=>INV.test(String(r['Clasificación']||''))),'Valor Total ($)')],['Mercancía inicial',sum(me.filter(r=>INV.test(String(r['Clasificación']||''))),'Costo Total ($)')]].filter(x=>x[1]);
 const entradas=[...group(ing,'Tipo','Total ($)').map(([k,v])=>['Clases: '+k,v]),['Ventas de mercancía',sum(ve,'Total Venta ($)')]].filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
 const lista=(it,c)=>{it=it.sort((a,b)=>b[1]-a[1]);const mx=Math.max(...it.map(i=>i[1]),1);return it.map(([k,v])=>`<div class="br" style="cursor:default"><span title="${esc(k)}">${esc(k)}</span><i style="width:${v/mx*45}%;background:${c}"></i><em>${fmt(v)}</em></div>`).join('')||'<p class="mu">Sin movimientos</p>'};
 return `<div class="g c2" style="margin-top:14px"><div class="card"><h3>🟢 Qué entró en ${NM}</h3>${lista(entradas,'var(--p)')}</div><div class="card"><h3>🔴 Gastos de ${NM} <small class="mu">(op. = operativo · los preoperativos van con la inversión)</small></h3>${lista(gastos,'var(--bad)')}</div>
-${invI.length?`<div class="card"><h3>🟣 Inversión inicial y preoperativos de ${NM} <small class="mu">(no se restan)</small></h3>${lista(invI,'#7c3aed')}</div>`:''}${mcm?`<div class="card"><h3>📦 Mercancía comprada en ${NM} <small class="mu">(va al inventario: no es gasto hasta que se vende)</small></h3>${lista([['Compras de mercancía',mcm]],'#0891b2')}</div>`:''}</div>`}
+${invI.length?`<div class="card"><h3>🟣 Inversión inicial y preoperativos de ${NM} <small class="mu">(no se restan)</small></h3>${lista(invI,'#7c3aed')}</div>`:''}</div>`}
 // ---- Contable (v14d): lo calcula la APP desde las hojas de datos, con criterio contable (no usa la hoja Resumen Contable del Excel) ----
 function sinFecha(){const ok=v=>/^\d{4}-\d{2}/.test(String(v||''));const L=[['Ingresos',tabla('ingresos').rows,'Fecha','Total ($)'],['Ventas',tabla('ventas').rows,'Fecha','Total Venta ($)'],['Gastos',tabla('gastos').rows,'Fecha','Valor ($)'],['Mercancía',tabla('merc').rows,'Fecha','Costo Total ($)'],['Activos',tabla('activos').rows,'Fecha Adquisición','Valor Total ($)']];
 return L.map(([n,rows,f,v])=>{const m=rows.filter(r=>!ok(r[f]));return[n,m.length,sum(m,v)]}).filter(x=>x[1])}
 function contable(){const L=datosBal();if(!L.length)return '<div class="card">No hay movimientos con fecha.</div>';
-const t=k=>L.reduce((s,x)=>s+x[k],0),CL=t('cl'),VE=t('ve'),CV=t('cv'),OP=t('op'),OTR=t('otr'),BR=CL+VE-CV,UT=BR-OP-OTR;
-const[AI,PRE,GI]=invDesglose().map(x=>x[1]),INV=AI+PRE+GI,MI=t('mi'),MC=t('mc'),BOD=MC-CV,NETO=UT-INV-BOD,pct=INV>0?Math.max(0,Math.min(100,UT/INV*100)):0;
+const t=k=>L.reduce((s,x)=>s+x[k],0),CL=t('cl'),VE=t('ve'),ING=CL+VE,OP=t('op'),REP=t('rep'),OTR=t('otr'),UT=ING-OP-REP-OTR;
+const dsg=invDesglose(),INV=dsg.reduce((s,x)=>s+x[1],0),NETO=UT-INV,pct=INV>0?Math.max(0,Math.min(100,UT/INV*100)):0;
 const cerr=L.filter(x=>x.m!==hoyM()),base=cerr.length?cerr:L,prom=base.reduce((s,x)=>s+x.bT,0)/base.length,falta=INV-UT,meses=INV>0&&falta>0&&prom>0?Math.ceil(falta/prom):null;
-const sf=sinFecha(),hn=Object.keys(D).find(n=>norm(n).includes('contable'));
+const sf=sinFecha(),h=hoja('contable'),hn=Object.keys(D).find(n=>norm(n).includes('contable'));
+// lo que dice la hoja Resumen Contable del Excel, para comparar
+const exV=re=>{if(!h)return null;const f=h.filas.find(r=>re.test(String(r[0]??'').trim()));return f?f.find(x=>typeof x==='number')??null:null};
+const exU=exV(/^UTILIDAD/i),exI=exV(/^TOTAL INVERTIDO/i);
 const ln=(txt,v,sub,tot,c)=>`<div class="cr${tot?' tot':''}"><div class="t"><span>${txt}</span><b class="${c??(v<0?'neg':'')}">${fmt(v)}</b></div>${sub?`<small>${sub}</small>`:''}</div>`;
 const sec=(n,tit,exp,body,col)=>`<div class="card csec" style="${col?'border-top-color:'+col:''}"><h3><span class="num">${n}</span>${tit}</h3><div class="cexp">${exp}</div>${body}</div>`;
-return `<div class="card intro">📑 <b>Resumen contable, calculado por la app</b> con tus hojas Ingresos, Ventas, Mercancía, Gastos y Activos, con el mismo criterio de la pestaña Resumen. A la ropa solo se le cuenta lo que <b>dejó</b> (venta − lo que costó la prenda): así no parece que entró más de lo que entró.${hn?` <br><small class="mu">La hoja «${esc(hn)}» del Excel no se usa aquí porque calcula distinto: suma las ventas completas y solo resta los gastos "Operativo".</small>`:''}</div>
-${sf.length?`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ Hay filas <b>sin fecha</b> que no se cuentan: ${sf.map(([n,c,v])=>`${n}: ${c} fila(s), ${fmt(v)}`).join(' · ')}. Ponles fecha en el Excel y vuelve a subirlo.</div>`:''}
+const comp=exU==null?'':Math.abs(exU-UT)<=1?`<div class="card" style="margin:10px 0;border-left:5px solid var(--ok)">✅ La utilidad coincide con la hoja «${esc(hn)}» del Excel (${fmt(exU)}).</div>`
+:`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn);line-height:1.5">ℹ️ <b>Tu Excel dice ${fmt(exU)} de utilidad y aquí sale ${fmt(UT)}</b> (diferencia ${fmt(exU-UT)}).
+${Math.abs(exU-UT-REP-OTR)<=1?`La diferencia es exactamente la <b>reposición de stock (${fmt(REP)})</b>${OTR?` + <b>otros gastos y activos comprados después de abrir (${fmt(OTR)})</b>`:''}: la hoja del Excel solo resta los gastos marcados "Operativo", y la app resta todo lo que ha salido para funcionar.`:'Revisa que el Excel esté guardado después del último cambio y que todas las filas tengan fecha (la app no cuenta las que no tienen).'}</div>`;
+return `<div class="card intro">📑 <b>Resumen contable, calculado por la app</b> con tus hojas Ingresos, Ventas, Mercancía, Gastos y Activos, con el mismo criterio de la pestaña Resumen: la <b>mercancía inicial es inversión inicial</b> y la <b>reposición de stock es gasto</b>.</div>
+${comp}${exI!=null&&Math.abs(exI-INV)>1?`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">ℹ️ Total invertido: Excel ${fmt(exI)} · app ${fmt(INV)}. Puede haber filas sin fecha o un Excel sin guardar.</div>`:''}
+${sf.length?`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ Hay filas <b>sin fecha</b> que la app no cuenta: ${sf.map(([n,c,v])=>`${n}: ${c} fila(s), ${fmt(v)}`).join(' · ')}. Ponles fecha en el Excel y vuelve a subirlo.</div>`:''}
 <div class="chero" style="margin-top:12px">
-<div class="hc ${UT<0?'neg-b':'pos-b'}"><span class="ic">💼</span><h4>Utilidad de la operación</h4><b class="${UT<0?'neg':'pos'}">${fmt(UT)}</b><p>${UT>=0?'Lo que ha dejado el día a día desde que abrió. <b>Es positivo:</b> la operación se sostiene sola.':'El día a día ha costado más de lo que ha dejado. <b>Hay que subir entradas o bajar gastos.</b>'}</p></div>
-<div class="hc inv-b"><span class="ic">🏗️</span><h4>Invertido para abrir</h4><b>${fmt(INV)}</b><p>Activos, preoperativos y gastos de inversión. Se recupera con la utilidad.</p></div>
-<div class="hc ${NETO<0?'neg-b':'pos-b'}"><span class="ic">⚖️</span><h4>Balance neto (caja real)</h4><b class="${NETO<0?'neg':'pos'}">${fmt(NETO)}</b><p>${NETO<0?'Lo que ha salido del bolsillo hasta hoy, contando inversión y ropa sin vender. Es normal mientras el negocio recupera lo invertido.':'Ya volvió todo lo puesto y hay ganancia.'}</p></div></div>
+<div class="hc ${UT<0?'neg-b':'pos-b'}"><span class="ic">💼</span><h4>Utilidad de la operación</h4><b class="${UT<0?'neg':'pos'}">${fmt(UT)}</b><p>${UT>=0?'Lo que ha dejado el día a día desde que abrió. <b>Es positivo:</b> la operación se sostiene sola.':'El día a día ha costado más de lo que ha entrado. <b>Hay que subir entradas o bajar gastos.</b>'}</p></div>
+<div class="hc inv-b"><span class="ic">🏗️</span><h4>Invertido para abrir</h4><b>${fmt(INV)}</b><p>Activos, mercancía inicial, preoperativos y gastos de inversión. Se recupera con la utilidad.</p></div>
+<div class="hc ${NETO<0?'neg-b':'pos-b'}"><span class="ic">⚖️</span><h4>Balance neto (caja real)</h4><b class="${NETO<0?'neg':'pos'}">${fmt(NETO)}</b><p>${NETO<0?'Lo que ha salido del bolsillo hasta hoy contando la inversión. Parte está en prendas sin vender (ver detalle de la ropa).':'Ya volvió todo lo puesto y hay ganancia.'}</p></div></div>
 <div class="card" style="margin-bottom:14px"><h3>🎯 ¿Cuánto llevas recuperado de lo invertido?</h3><div class="rec"><i style="width:${pct}%"></i><b>${pct.toFixed(1)}%</b></div>
 <div class="mil">${[0,25,50,75,100].map(p=>`<span style="left:${p}%">${p}%</span>`).join('')}</div>
-<p class="cexp" style="margin-top:10px">🧮 <b>% recuperado = utilidad de la operación ÷ invertido para abrir = ${fmt(UT)} ÷ ${fmt(INV)}.</b> ${pct>=100?'🎉 ¡Ya se recuperó todo!':`Faltan <b>${fmt(falta)}</b>.`}${meses?` Al ritmo promedio de ${fmt(prom)} de utilidad por mes${cerr.length<L.length?' (sin contar el mes en curso)':''}, faltarían unos <b>${meses} ${meses===1?'mes':'meses'}</b>. Es solo una estimación.`:''}</p></div>
+<p class="cexp" style="margin-top:10px">🧮 <b>% recuperado = utilidad de la operación ÷ total invertido = ${fmt(UT)} ÷ ${fmt(INV)}.</b> ${pct>=100?'🎉 ¡Ya se recuperó todo!':`Faltan <b>${fmt(falta)}</b>.`}${meses?` Al ritmo promedio de ${fmt(prom)} de utilidad por mes${cerr.length<L.length?' (sin contar el mes en curso)':''}, faltarían unos <b>${meses} ${meses===1?'mes':'meses'}</b>. Es solo una estimación.`:''}</p></div>
 <div class="g c2">
-${sec(1,'Resultado de la operación','📌 <b>El día a día.</b> Clases + lo que <b>dejaron</b> las prendas vendidas, menos lo que cuesta mantener la academia. No se restan los preoperativos ni la inversión.',
- ln('Ingresos por clases y paquetes',CL,'')+ln('Ventas de mercancía',VE,'Lo que se cobró por las prendas.')+ln('Menos: costo de las prendas vendidas',-CV,'Lo que costaron esas prendas (costo promedio de cada código × unidades vendidas).')
- +ln('Utilidad bruta',BR,`Clases + ganancia en prendas (${fmt(VE-CV)}).`,1)+ln('Menos: gastos operativos',-OP,'Gastos marcados "Operativo".')+ln('Menos: otros gastos y activos después de abrir',-OTR,'Gastos con otra clasificación o sin ella + activos "Posterior a Apertura".')
+${sec(1,'Resultado de la operación','📌 <b>El día a día.</b> Lo que entra por clases y ventas menos todo lo que ha salido para funcionar, incluida la reposición de stock. No se restan los preoperativos ni la inversión inicial.',
+ ln('Ingresos por clases y paquetes',CL,'')+ln('Ventas de mercancía',VE,'')+ln('Total ingresos',ING,'',1)
+ +ln('Menos: gastos operativos',-OP,'Gastos marcados "Operativo".')+ln('Menos: reposición de stock',-REP,'Mercancía comprada después de abrir (hoja Mercancía, todo lo que no es "Inversión Inicial").')
+ +ln('Menos: otros gastos y activos después de abrir',-OTR,'Gastos con otra clasificación o sin ella + activos "Posterior a Apertura".')
  +ln('Utilidad de la operación (balance a la fecha)',UT,'Es la misma cifra de "Balance a la fecha" en la pestaña Resumen.',1))}
-${sec(2,'Lo que se invirtió para abrir','📌 <b>No es gasto del mes a mes.</b> Es la plata puesta para arrancar, que se recupera con la utilidad. La mercancía inicial va en la cuenta de la ropa porque se recupera al vender.',
- ln('Activos fijos marcados "Inversión Inicial"',AI,'Poles, colchonetas, mobiliario, equipos…')+ln('Gastos preoperativos',PRE,'Arreglos del local, trámites, decoración antes de abrir.')+ln('Gastos marcados "Inversión Inicial"',GI,'')
- +ln('Total invertido para abrir',INV,'',1),'#7c3aed')}
-${sec(3,'Cuenta de la ropa','📌 <b>¿Dónde está la plata de la mercancía?</b> Lo puesto en ropa que todavía no ha vuelto por ventas no está en caja: está en prendas sin vender.',
- ln('Mercancía inicial (para abrir)',MI,'')+ln('+ Compras después de abrir',MC-MI,'Reposiciones de stock.')+ln('= Total puesto en ropa',MC,'',1)+ln('− Lo que ya volvió por ventas',-VE,'')
- +ln(MC-VE>=0?'= Plata en ropa que aún no ha vuelto':'= Las ventas ya superaron lo puesto en ropa',MC-VE,'Plata que no ves en caja porque está en prendas.',1,'')
- +ln('📦 Prendas sin vender (al costo)',BOD,'Ahí está esa plata: lo comprado − lo que costó lo vendido.')+ln('Resultado de la ropa',VE+BOD-MC,'Ventas + bodega − total puesto. Si es positivo, la ropa va ganando.',1),'#0891b2')}
-${sec(4,'Balance general (caja real)','📌 <b>Todo junto.</b> La utilidad menos lo invertido para abrir y menos la plata guardada en ropa sin vender: lo que ha salido del bolsillo hasta hoy.',
- ln('Utilidad de la operación',UT,'')+ln('Menos: lo invertido para abrir',-INV,'')+ln('Menos: plata guardada en ropa sin vender',-BOD,'')+ln('Balance neto (caja real)',NETO,'',1))}</div>
+${sec(2,'Lo que se invirtió para abrir','📌 <b>No es gasto del mes a mes.</b> Es la plata puesta para arrancar el negocio, que se recupera con la utilidad. Igual que en tu Excel.',
+ dsg.map(([k,v])=>ln(k,v,'')).join('')+ln('Total invertido para abrir',INV,'',1),'#7c3aed')}
+${sec(3,'Balance general (caja real)','📌 <b>Todo junto.</b> La utilidad de la operación menos lo invertido para abrir: lo que ha salido del bolsillo hasta hoy.',
+ ln('Utilidad de la operación',UT,'')+ln('Menos: total invertido para abrir',-INV,'')+ln('Balance neto (caja real)',NETO,'',1))}
+<div>${cuentaRopa(L)}</div></div>
 <div class="card" style="margin-top:14px"><h3>📘 ¿Qué significa cada palabra?</h3><div class="glos">
 <div><b>Operativo:</b> gasto del día a día que se repite (arriendo, servicios, pagos).</div>
-<div><b>Preoperativo:</b> gasto hecho antes de abrir o para poder abrir. Cuenta como inversión.</div>
-<div><b>Inversión inicial:</b> lo comprado para arrancar (equipos, adecuaciones). Se recupera con el tiempo.</div>
-<div><b>Costo de lo vendido:</b> lo que costaron las prendas que ya se vendieron.</div>
-<div><b>Inventario (bodega):</b> prendas compradas que aún no se venden, a lo que costaron. No es gasto ni ganancia todavía.</div>
-<div><b>Utilidad:</b> lo que queda cuando a lo que entra le restas lo que costó conseguirlo.</div></div></div>`}
+<div><b>Reposición de stock:</b> mercancía comprada después de abrir. Se resta como gasto el día que se compra.</div>
+<div><b>Preoperativo:</b> gasto hecho antes de abrir o para poder abrir. Es inversión.</div>
+<div><b>Inversión inicial:</b> activos, mercancía inicial y gastos para arrancar. Se recupera con el tiempo.</div>
+<div><b>Ganancia real en prendas:</b> ventas − lo que costaron las prendas vendidas (informativo).</div>
+<div><b>Utilidad:</b> lo que queda cuando a lo que entra le restas lo que salió para funcionar.</div></div></div>`}
+
 const foto=(id,mini)=>!id?'':`<span class="fbt" onclick="event.stopPropagation()">${!mini&&F.has(id)?`<img class="av" loading="lazy" src="/foto/${id}?w=120&v=${F.get(id)}" onclick="zoom('${id}')">`:''}
 <label class="chip cam" title="Tomar foto con la cámara">📸<input type="file" accept="image/*" capture="environment" hidden onchange="subirFoto('${id}',this.files[0])"></label>
 <label class="chip" title="Elegir de la galería">🖼️<input type="file" accept="image/*" hidden onchange="subirFoto('${id}',this.files[0])"></label>
@@ -1123,39 +1128,38 @@ function zoom(id,tit=''){const d=document.createElement('div');d.className='lb';
 d.innerHTML=`<figure><img src="/foto/${id}?v=${F.get(id)}"><figcaption><b>${esc(id)}</b> ${esc(tit)}</figcaption></figure><button aria-label="Cerrar">✕</button>`;d.onclick=()=>d.remove();document.body.appendChild(d)}
 // ---- v14b: desglose de la inversión inicial (mismos datos que usa el balance: solo filas con fecha) ----
 function invDesglose(){const INV=/inversi[oó]n inicial/i,cf=r=>/^\d{4}-\d{2}/.test(String(r.Fecha||'')),ca=r=>/^\d{4}-\d{2}/.test(String(r['Fecha Adquisición']||'')),cc=r=>String(r['Clasificación Contable']||'');
-return[['Activos fijos marcados "Inversión Inicial" (hoja Activos)',sum(tabla('activos').rows.filter(r=>ca(r)&&INV.test(String(r['Clasificación']||''))),'Valor Total ($)')],
-['Gastos marcados "Preoperativo" (hoja Gastos)',sum(tabla('gastos').rows.filter(r=>cf(r)&&!INV.test(cc(r))&&/preoperativo/i.test(cc(r))),'Valor ($)')],
-['Gastos marcados "Inversión Inicial" (hoja Gastos)',sum(tabla('gastos').rows.filter(r=>cf(r)&&INV.test(cc(r))),'Valor ($)')]]}
+return[['Activos fijos marcados "Inversión Inicial"',sum(tabla('activos').rows.filter(r=>ca(r)&&INV.test(String(r['Clasificación']||''))),'Valor Total ($)')],
+['Mercancía inicial (ropa/accesorios para abrir)',sum(tabla('merc').rows.filter(r=>cf(r)&&INV.test(String(r['Clasificación']||''))),'Costo Total ($)')],
+['Gastos marcados "Preoperativo"',sum(tabla('gastos').rows.filter(r=>cf(r)&&!INV.test(cc(r))&&/preoperativo/i.test(cc(r))),'Valor ($)')],
+['Gastos marcados "Inversión Inicial"',sum(tabla('gastos').rows.filter(r=>cf(r)&&INV.test(cc(r))),'Valor ($)')]]}
 function explicaInv(L,inv){const t=k=>L.reduce((s,x)=>s+x[k],0),aT=L[L.length-1].aT,p=inv>0?aT/inv*100:0,falta=inv-aT;
 return `<div class="cexp" style="margin-top:10px;line-height:1.6">🧮 <b>¿Cómo se calcula este porcentaje?</b><br>
-<b>1. Lo invertido para abrir = ${fmt(inv)}</b>:<br>
+<b>1. Total invertido para abrir = ${fmt(inv)}</b>:<br>
 ${invDesglose().map(([k,v])=>`&nbsp;&nbsp;• ${k}: <b>${fmt(v)}</b>`).join('<br>')}<br>
-&nbsp;&nbsp;<i>La mercancía inicial (${fmt(t('mi'))}) no se suma aquí: es inventario y se recupera al vender las prendas.</i><br>
-<b>2. Recuperado = ${fmt(aT)}.</b> Es la utilidad de la operación: clases ${fmt(t('cl'))} + ventas ${fmt(t('ve'))} − costo de las prendas vendidas ${fmt(t('cv'))} − gastos operativos ${fmt(t('op'))} − otros ${fmt(t('otr'))}. <i>No</i> se descuentan los preoperativos ni la inversión inicial.<br>
+<b>2. Recuperado = ${fmt(aT)}.</b> Es el balance a la fecha: clases ${fmt(t('cl'))} + ventas ${fmt(t('ve'))} − gastos operativos ${fmt(t('op'))} − reposición de stock ${fmt(t('rep'))} − otros ${fmt(t('otr'))}.<br>
 <b>3. Porcentaje = recuperado ÷ invertido = ${fmt(aT)} ÷ ${fmt(inv)} = ${Math.max(0,p).toFixed(1)}%.</b> ${aT<0?'La operación está en rojo, por eso va en 0%: primero hay que salir del rojo.':falta>0?`Faltan <b>${fmt(falta)}</b>.`:'¡Ya se recuperó todo! 🎉'}</div>`}
-// ---- v14d: la cuenta del balance en tarjetas (criterio contable) ----
-function cuentaBal(L){const t=k=>L.reduce((s,x)=>s+x[k],0),E=t('e'),G=t('gT'),B=E-G,I=t('inv')+t('pre'),bod=t('mc')-t('cv'),caja=B-I-bod,gp=t('ve')-t('cv');
+// ---- v14e: la cuenta del balance en tarjetas ----
+function cuentaBal(L){const t=k=>L.reduce((s,x)=>s+x[k],0),E=t('e'),G=t('gT'),B=E-G,I=t('inv')+t('pre'),caja=B-I;
 return `<div class="eqc"><div class="hc pos-b"><span class="ic">🟢</span><h4>Entradas</h4><b class="pos">${fmt(E)}</b><p>clases ${fmt(t('cl'))} + ventas de mercancía ${fmt(t('ve'))}</p></div>
-<div class="eqo">−</div><div class="hc neg-b"><span class="ic">🔴</span><h4>Gastos desde que opera</h4><b class="neg">${fmt(G)}</b><p>operativos ${fmt(t('op'))} + costo de las prendas vendidas ${fmt(t('cv'))} + otros ${fmt(t('otr'))}</p></div>
-<div class="eqo">=</div><div class="hc ${B<0?'neg-b':'pos-b'}"><span class="ic">${B<0?'🔻':'✅'}</span><h4>Balance a la fecha (utilidad de la operación)</h4><b class="${B<0?'neg':'pos'}">${fmt(B)}</b>
-<p>${B<0?`<b>Vamos en rojo por ${fmt(-B)}.</b> Desde que abrió, la operación ha costado más de lo que ha dejado.`:`<b>Vamos en positivo por ${fmt(B)}.</b> Es lo que realmente ha dejado la operación desde que abrió.`}</p></div></div>
+<div class="eqo">−</div><div class="hc neg-b"><span class="ic">🔴</span><h4>Gastos desde que opera</h4><b class="neg">${fmt(G)}</b><p>operativos ${fmt(t('op'))} + reposición de stock ${fmt(t('rep'))} + otros ${fmt(t('otr'))}</p></div>
+<div class="eqo">=</div><div class="hc ${B<0?'neg-b':'pos-b'}"><span class="ic">${B<0?'🔻':'✅'}</span><h4>Balance a la fecha</h4><b class="${B<0?'neg':'pos'}">${fmt(B)}</b>
+<p>${B<0?`<b>Vamos en rojo por ${fmt(-B)}.</b> Desde que abrió, la operación ha gastado más de lo que ha entrado.`:`<b>Vamos en positivo por ${fmt(B)}.</b> Es lo que ha dejado la operación desde que abrió.`}</p></div></div>
 <div class="chero" style="margin-bottom:14px">
-<div class="hc"><span class="ic">👗</span><h4>Ganancia en prendas</h4><b class="${gp<0?'neg':'pos'}">${fmt(gp)}</b><p>ventas ${fmt(t('ve'))} − lo que costaron esas prendas ${fmt(t('cv'))}. Es lo que de verdad dejó la venta de ropa.</p></div>
-<div class="hc" style="border-top-color:#0891b2"><span class="ic">📦</span><h4>Mercancía en bodega (al costo)</h4><b>${fmt(bod)}</b><p>todo lo comprado ${fmt(t('mc'))} − costo de lo vendido ${fmt(t('cv'))}. Plata guardada en prendas sin vender: no es gasto ni ganancia todavía.</p></div>
-<div class="hc inv-b"><span class="ic">🟣</span><h4>Invertido para abrir</h4><b>${fmt(I)}</b><p>activos y gastos marcados "Inversión Inicial" ${fmt(t('inv'))} + preoperativos ${fmt(t('pre'))}. No se resta en el balance: se recupera con la utilidad.</p></div>
-<div class="hc ${caja<0?'neg-b':'pos-b'}"><span class="ic">💵</span><h4>Caja real (incluye inversión)</h4><b class="${caja<0?'neg':'pos'}">${fmt(caja)}</b><p>balance ${fmt(B)} − invertido ${fmt(I)} − mercancía en bodega ${fmt(bod)}. ${caja<0?'Es lo que ha salido del bolsillo hasta hoy.':'Plata que ha quedado en caja.'}</p></div></div>`}
+<div class="hc inv-b"><span class="ic">🟣</span><h4>Invertido para abrir</h4><b>${fmt(I)}</b><p>activos, mercancía inicial y gastos marcados "Inversión Inicial" ${fmt(t('inv'))} + preoperativos ${fmt(t('pre'))}. No se resta en el balance: se recupera con él.</p></div>
+<div class="hc ${caja<0?'neg-b':'pos-b'}"><span class="ic">💵</span><h4>Caja real (incluye inversión)</h4><b class="${caja<0?'neg':'pos'}">${fmt(caja)}</b><p>balance ${fmt(B)} − invertido ${fmt(I)}. ${caja<0?'Es lo que ha salido del bolsillo hasta hoy; parte de esa plata está en prendas sin vender (ver detalle de la ropa).':'Plata que ha quedado en caja.'}</p></div></div>`}
 // ---- v14d: cuenta de la ropa: ¿dónde está la plata de la mercancía? ----
 function valorVentaBodega(){const K=v=>String(v??'').trim().toUpperCase(),m={};tabla('merc').rows.forEach(r=>{const k=K(r['Código Prenda']);if(!k)return;const x=m[k]??={q:0,pv:0};x.q+=num(r['Cantidad (+)']);if(num(r['Precio venta']))x.pv=num(r['Precio venta'])});
 tabla('ventas').rows.forEach(r=>{const x=m[K(r['Código Prenda'])];if(x)x.q-=num(r['Cant. Vendida (-)'])});return Object.values(m).reduce((s,x)=>s+Math.max(0,x.q)*x.pv,0)}
-function cuentaRopa(L){const t=k=>L.reduce((s,x)=>s+x[k],0),mi=t('mi'),mc=t('mc'),des=mc-mi,ve=t('ve'),cv=t('cv'),bod=mc-cv,fuera=mc-ve,res=ve+bod-mc,vv=valorVentaBodega();
+function cuentaRopa(L){const t=k=>L.reduce((s,x)=>s+x[k],0),mi=t('mi'),rep=t('rep'),mc=mi+rep,ve=t('ve'),cv=t('cv'),bod=mc-cv,fuera=mc-ve,vv=valorVentaBodega();
 const ln=(txt,v,sub,tot,c='')=>`<div class="cr${tot?' tot':''}"><div class="t"><span>${txt}</span><b class="${c}">${fmt(v)}</b></div>${sub?`<small>${sub}</small>`:''}</div>`;
-return `<div class="card" style="margin-bottom:14px;border-top:5px solid #0891b2"><h3>👗 Cuenta de la ropa: ¿dónde está la plata de la mercancía?</h3>
-<p class="mu" style="margin-top:-6px;line-height:1.45">La plata que se pone en ropa no aparece en caja hasta que las prendas se venden. Esta cuenta muestra cuánto se ha puesto, cuánto ha vuelto y dónde está el resto.</p>
-${ln('Mercancía inicial (comprada para abrir)',mi,'')}${ln('+ Compras de mercancía después de abrir',des,'')}
-${ln('= Total puesto en ropa',mc,'',1)}${ln('− Lo que ya volvió por ventas',ve,'')}
-${ln(fuera>=0?'= Plata en ropa que aún no ha vuelto':'= Las ventas ya superaron lo puesto en ropa',Math.abs(fuera),fuera>=0?'Es plata que no ves en caja porque está convertida en prendas.':'Ya volvió toda la plata de la ropa y sobró esto.',1,fuera>=0?'':'pos')}
-${ln('📦 Prendas sin vender (al costo)',bod,`Ahí está esa plata.${vv?` Si se venden todas al precio de venta, entrarían unos <b>${fmt(vv)}</b>.`:''}`)}
-${ln('Resultado de la ropa (ventas + bodega − total puesto)',res,res>=0?'✅ Positivo: la ropa va ganando. Es lo mismo que ventas − costo de lo vendido.':'🔻 Negativo: las prendas se han vendido por menos de lo que costaron.',1,res<0?'neg':'pos')}</div>`}
+return `<div class="card" style="margin-bottom:14px;border-top:5px solid #0891b2"><h3>👗 Detalle de la ropa <small class="mu">(informativo: no cambia el balance)</small></h3>
+<p class="mu" style="margin-top:-6px;line-height:1.45">La mercancía inicial está en la inversión y la reposición de stock en los gastos. Aquí ves qué pasó con toda esa ropa: cuánto dejó de verdad y dónde está la plata que no aparece en caja.</p>
+${ln('Mercancía inicial (está en la inversión inicial)',mi,'')}${ln('+ Reposición de stock (está en los gastos)',rep,'')}
+${ln('= Total puesto en ropa',mc,'',1)}${ln('Ventas de ropa (lo que se cobró)',ve,'')}
+${ln('− Lo que costaron las prendas vendidas',-cv,'Costo promedio de cada código × unidades vendidas.')}
+${ln('= Ganancia real en prendas',ve-cv,'Lo que de verdad dejó la venta de ropa.',1,ve-cv<0?'neg':'pos')}
+${ln(fuera>=0?'Plata en ropa que aún no ha vuelto (puesto − ventas)':'Las ventas ya superaron lo puesto en ropa',Math.abs(fuera),fuera>=0?'Por eso no la ves en caja: está convertida en prendas.':'Ya volvió toda la plata de la ropa y sobró esto.')}
+${ln('📦 Prendas sin vender (al costo)',bod,`Ahí está esa plata.${vv?` Si se venden todas al precio de venta, entrarían unos <b>${fmt(vv)}</b>.`:''}`,1)}</div>`}
 // ---- v14b: promoción 2x1 en ingresos ----
 function promoInfo(){const h=hoja('ingresos'),pc=h?h.cols.find(c=>/promo|2\s*x\s*1|descuento/i.test(c)):null;
 const es=r=>{if(pc){const v=norm(r[pc]??'').trim();return !!v&&!/^(no|0|false|ninguna?|n\/a|-|sin promocion)$/.test(v)}
@@ -1280,7 +1284,7 @@ return `\n🎯 Meta: ${fmt(meta)} → vamos en ${p.toFixed(0)}%, faltan ${fmt(me
 function compartirMes(m){const ms=datosBal().map(x=>x.m).reverse();if(!ms.length){toast('No hay meses con datos');return}m=m||ms[0];const d=datosMes(m);
 document.querySelectorAll('.lb').forEach(x=>x.remove());
 modal(`<h3>📤 Compartir resumen del mes</h3><select class="gsel" style="margin:10px 0;padding:8px" onchange="compartirMes(this.value)">${ms.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mesL(x)}</option>`).join('')}</select>
-<pre class="pre">${esc(textoMes(d))}</pre><p class="mu">Gastos = gastos del mes + costo de las prendas vendidas (sin inversión inicial ni preoperativos).</p>
+<pre class="pre">${esc(textoMes(d))}</pre><p class="mu">Gastos = gastos del mes + reposición de stock (sin inversión inicial ni preoperativos).</p>
 <div class="ctl"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoMes(d))}">💬 Enviar por WhatsApp</a><button class="seg" onclick="copiar(this.dataset.t)" data-t="${esc(textoMes(d))}">📋 Copiar</button><button class="seg on" onclick="imagenMes('${m}')">🖼️ Imagen</button></div>`)}
 async function imagenMes(m){const d=datosMes(m),c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');
 const g=x.createLinearGradient(0,0,1080,1350);g.addColorStop(0,'#070b24');g.addColorStop(.55,'#0f1a4a');g.addColorStop(1,'#123a3a');x.fillStyle=g;x.fillRect(0,0,1080,1350);
@@ -1290,7 +1294,7 @@ x.fillStyle='#fff';x.font='bold 58px system-ui,sans-serif';x.fillText('Pole Danc
 x.fillText('Resumen de '+mesL(m)+(m===hoyM()?' (en curso)':''),260,212);
 const fila=(y,t,v,col,sub)=>{x.fillStyle='#ffffff';x.beginPath();x.roundRect(80,y,920,170,28);x.fill();x.fillStyle='#64748b';x.font='600 34px system-ui,sans-serif';x.fillText(t,120,y+60);
  x.fillStyle=col;x.font='bold 66px system-ui,sans-serif';x.fillText(v,120,y+135);if(sub){x.fillStyle='#64748b';x.font='30px system-ui,sans-serif';x.textAlign='right';x.fillText(sub,960,y+135);x.textAlign='left'}};
-fila(300,'🟢 Entradas',fmt(d.e),'#15803d','clases '+cmp(d.cl)+' · ventas '+cmp(d.ve));fila(500,'🔴 Gastos',fmt(d.g),'#dc2626','incluye costo de prendas vendidas');
+fila(300,'🟢 Entradas',fmt(d.e),'#15803d','clases '+cmp(d.cl)+' · ventas '+cmp(d.ve));fila(500,'🔴 Gastos',fmt(d.g),'#dc2626','incluye reposición de stock');
 fila(700,'⚖️ Balance del mes',fmt(d.b),d.b<0?'#dc2626':'#15803d','');fila(900,'🎓 Alumnas que pagaron',String(d.al),'#1e3a8a','nuevas: '+d.nuevas+' · prendas vendidas: '+d.uds);
 const meta=num(AJ.meta);if(meta){const p=d.e/meta*100;x.fillStyle='#fff';x.font='600 36px system-ui,sans-serif';x.fillText('🎯 Meta '+fmt(meta)+' · '+(p>=100?'¡cumplida! 🎉':p.toFixed(0)+'%'),80,1130);
  x.fillStyle='#ffffff33';x.beginPath();x.roundRect(80,1155,920,40,20);x.fill();const gg=x.createLinearGradient(80,0,1000,0);gg.addColorStop(0,'#22a94b');gg.addColorStop(1,'#4ade80');x.fillStyle=gg;x.beginPath();x.roundRect(80,1155,Math.max(40,920*Math.min(1,p/100)),40,20);x.fill()}
