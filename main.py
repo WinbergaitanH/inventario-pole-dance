@@ -91,7 +91,7 @@ def excel_a_nube(data: bytes):
     """Guarda el Excel como 'actual' y además una copia de respaldo con fecha."""
     if not USA_CLOUD:
         return
-    sello = dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    sello = dt.datetime.now(CO).strftime("%Y-%m-%d_%H%M%S")
     for pid in (f"{EXCEL_CLD}/actual.xlsx", f"{EXCEL_CLD}/respaldos/{sello}.xlsx"):
         _cld_post("raw", "upload", {"public_id": pid, "overwrite": "true", "invalidate": "true"},
                   files={"file": ("excel.xlsx", data)})
@@ -124,6 +124,7 @@ def excel_desde_nube():
 @asynccontextmanager
 async def inicio(app):
     excel_desde_nube()
+    ajustes_desde_nube()
     yield
 
 app = FastAPI(title="Pole Dance Rojas Sport", version="14.0.0", lifespan=inicio)
@@ -243,6 +244,12 @@ async def subir_excel(archivo: UploadFile = File(...)):
     if not archivo.filename.lower().endswith(".xlsx"):
         raise HTTPException(400, "Sube un archivo .xlsx")
     data = await archivo.read()
+    _guardar_excel(data)
+    return {"ok": True, "guardado_en_nube": USA_CLOUD}
+
+
+def _guardar_excel(data: bytes):
+    """Valida el Excel, lo guarda en la nube (con respaldo) y luego reemplaza el archivo local."""
     try:  # validar antes de reemplazar: así un archivo dañado nunca borra los datos buenos
         hojas = pd.read_excel(io.BytesIO(data), sheet_name=None, header=None)
         if not any("ingresos" in n.lower() for n in hojas):
@@ -256,7 +263,6 @@ async def subir_excel(archivo: UploadFile = File(...)):
     os.replace(tmp, EXCEL_PATH)  # reemplazo de una sola vez: nadie descarga un archivo a medio escribir
     _cache["mtime"] = None
     _estado.update(excel_origen="nube" if USA_CLOUD else "local", excel_fecha=dt.datetime.now().isoformat())
-    return {"ok": True, "guardado_en_nube": USA_CLOUD}
 
 
 @app.get("/descargar-excel")
@@ -265,6 +271,115 @@ def descargar_excel():
         raise HTTPException(404, "El Excel no existe")
     fecha = dt.datetime.fromtimestamp(os.path.getmtime(EXCEL_PATH), CO).strftime("%Y-%m-%d_%H%M")
     return FileResponse(EXCEL_PATH, filename=f"Control_Inventario_Pole_Dance_{fecha}.xlsx", headers=SIN_CACHE)
+
+
+# =====================================================================  Respaldos del Excel (v14)
+def _cld_raw_lista(prefijo):
+    out, cursor = [], None
+    while True:
+        p = {"prefix": prefijo, "max_results": 500}
+        if cursor:
+            p["next_cursor"] = cursor
+        r = _http("GET", f"https://api.cloudinary.com/v1_1/{CLD[0]}/resources/raw/upload", params=p,
+                  auth=(CLD[1], CLD[2]), timeout=30)
+        if not r.ok:
+            raise HTTPException(502, "No se pudo leer la lista de respaldos en Cloudinary: " + r.text[:150])
+        j = r.json()
+        out += j.get("resources", [])
+        cursor = j.get("next_cursor")
+        if not cursor:
+            return out
+
+
+@app.get("/api/respaldos")
+def lista_respaldos():
+    if not USA_CLOUD:
+        return JSONResponse({"nube": False, "lista": []}, headers=SIN_CACHE)
+    lista = [{"id": x["public_id"].rsplit("/", 1)[1], "bytes": x.get("bytes", 0), "fecha": x.get("created_at")}
+             for x in _cld_raw_lista(f"{EXCEL_CLD}/respaldos/")]
+    lista.sort(key=lambda x: x["fecha"] or "", reverse=True)
+    return JSONResponse({"nube": True, "lista": lista}, headers=SIN_CACHE)
+
+
+def _respaldo_bytes(nombre: str) -> bytes:
+    if not USA_CLOUD:
+        raise HTTPException(400, "Los respaldos necesitan Cloudinary activo")
+    if not re.fullmatch(r"[\w-]+\.xlsx", nombre):
+        raise HTTPException(400, "Nombre de respaldo inválido")
+    r = _http("GET", f"https://api.cloudinary.com/v1_1/{CLD[0]}/resources/raw/upload/{EXCEL_CLD}/respaldos/{nombre}",
+              auth=(CLD[1], CLD[2]), timeout=30)
+    if not r.ok:
+        raise HTTPException(404, "Ese respaldo no existe")
+    x = _http("GET", r.json()["secure_url"], timeout=60)
+    if not (x.ok and x.content[:2] == b"PK"):
+        raise HTTPException(502, "No se pudo descargar el respaldo")
+    return x.content
+
+
+@app.get("/respaldo/{nombre}")
+def bajar_respaldo(nombre: str):
+    return Response(_respaldo_bytes(nombre),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="Respaldo_{nombre}"', **SIN_CACHE})
+
+
+@app.post("/api/respaldos/{nombre}/restaurar")
+def restaurar_respaldo(nombre: str):
+    _guardar_excel(_respaldo_bytes(nombre))  # queda también como respaldo nuevo: nada se pierde
+    return {"ok": True}
+
+
+# =====================================================================  Ajustes compartidos (meta del mes, mensajes de WhatsApp)
+AJ_LOCAL = os.path.join(BASE, "ajustes.json")
+_ajustes = {}
+
+
+def ajustes_desde_nube():
+    try:
+        if os.path.exists(AJ_LOCAL):
+            with open(AJ_LOCAL, encoding="utf-8") as f:
+                _ajustes.update(_json.load(f))
+    except Exception:
+        pass
+    if not USA_CLOUD:
+        return
+    try:
+        r = _http("GET", f"https://api.cloudinary.com/v1_1/{CLD[0]}/resources/raw/upload/{EXCEL_CLD}/ajustes.json",
+                  auth=(CLD[1], CLD[2]), timeout=20)
+        if r.ok:
+            x = _http("GET", r.json()["secure_url"], timeout=20)
+            if x.ok:
+                _ajustes.update(x.json())
+    except Exception as e:
+        print("No se pudieron traer los ajustes de Cloudinary:", e)
+
+
+@app.get("/api/ajustes")
+def ver_ajustes():
+    return JSONResponse(_ajustes, headers=SIN_CACHE)
+
+
+@app.post("/api/ajustes")
+async def guardar_ajustes(request: Request):
+    try:
+        body = await request.json()
+        nuevo = dict(_ajustes)
+        if "meta" in body:
+            nuevo["meta"] = max(0.0, float(body["meta"] or 0))
+        for k in ("msg_cobro", "msg_regreso"):
+            if k in body:
+                nuevo[k] = str(body[k]).strip()[:600]
+    except Exception:
+        raise HTTPException(400, "Datos inválidos")
+    data = _json.dumps(nuevo, ensure_ascii=False).encode()
+    if USA_CLOUD:
+        _cld_post("raw", "upload", {"public_id": f"{EXCEL_CLD}/ajustes.json", "overwrite": "true", "invalidate": "true"},
+                  files={"file": ("ajustes.json", data)})
+    with open(AJ_LOCAL, "wb") as f:
+        f.write(data)
+    _ajustes.clear()
+    _ajustes.update(nuevo)
+    return nuevo
 
 
 # =====================================================================  Fotos (productos ENT-xxx y alumnas A-xxx)
@@ -614,16 +729,30 @@ tbody tr:nth-child(even) td{background:#fafbff}nav button{transition:.2s}nav but
 .cr i{display:block;height:6px;border-radius:3px;margin-top:6px;background:linear-gradient(90deg,var(--p),var(--a));min-width:2px}.cr i.n{background:linear-gradient(90deg,#fca5a5,#dc2626)}
 .cr.tot{background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:12px;margin-top:8px}.cr.tot span{font-weight:800}.cr.tot b{font-size:1.1rem}
 .glos{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.glos div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;font-size:.82rem;line-height:1.4}
+.mod{background:#fff;border-radius:20px;padding:20px 18px 18px;max-width:580px;width:100%;max-height:92vh;overflow:auto;position:relative;animation:fd .2s}
+.mod h3{padding-right:40px}.modx{position:absolute;top:10px;right:10px;border:0;background:#f1f5f9;width:36px;height:36px;border-radius:50%;font-size:1rem;cursor:pointer}
+.fich{display:flex;gap:14px;align-items:center;margin-bottom:12px}.ficf{width:84px;height:84px;border-radius:18px;object-fit:cover;flex:none;background:#f1f5f9}
+.ficf.noph{font-size:2.2rem;display:grid;place-items:center}
+.fk{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}.fk div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px}
+.fk small{display:block;color:var(--mu);font-size:.7rem}.fk b{font-size:1.05rem}
+.wa{display:inline-flex;align-items:center;gap:6px;background:#25d366;color:#fff;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:30px;font-size:.88rem;white-space:nowrap}
+.wa.sm{padding:7px 12px;font-size:.78rem}
+.sg{display:flex;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid #f1f5f9}.sgn{flex:1;min-width:0;cursor:pointer}.sgn b{font-size:.9rem}
+.sgn small{display:block;color:var(--mu);font-size:.75rem;margin-top:2px}.sg:hover{background:#f0fdf4}
+.pre{white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;font-size:.85rem;line-height:1.5;margin:10px 0;font-family:inherit}
+td.vac{background:#fef9c3!important}td[contenteditable]{outline:none;min-width:70px}td[contenteditable]:focus{background:#eff6ff!important}
+.avn{white-space:normal!important;background:#fffbeb!important;color:#92400e;font-size:.78rem}.avn small{color:var(--mu)}
+.fsel textarea{padding:10px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:.88rem;text-transform:none;letter-spacing:0;color:var(--tx);font-weight:400;font-family:inherit}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:12px 18px;border-radius:14px;font-size:.9rem;z-index:100;display:none;box-shadow:0 10px 30px #0008}
 </style></head><body><div class="w">
 <header><img src="/icono/192.png?v=3" alt="">
 <div><h1>Pole Dance Rojas Sport</h1><small id="sub">Cargando…</small><span id="mem"></span></div><div class="sp"></div>
 <div class="acc"><label class="bt">⬆️ Excel<input type="file" accept=".xlsx" hidden onchange="subir(this.files[0]);this.value=''"></label>
-<a class="bt" href="/descargar-excel">⬇️ Excel</a><button class="bt" onclick="cargar()">🔄</button><button class="bt" id="inst" hidden onclick="instalar()">📲 Instalar</button><a class="bt" id="salir" href="/salir" hidden>🚪</a></div></header>
+<a class="bt" href="/descargar-excel">⬇️ Excel</a><button class="bt" onclick="cargar()">🔄</button><button class="bt" onclick="respaldos()" title="Respaldos del Excel">🗂️ Respaldos</button><button class="bt" id="inst" hidden onclick="instalar()">📲 Instalar</button><a class="bt" id="salir" href="/salir" hidden>🚪</a></div></header>
 <nav id="nav"></nav><main id="main"><div class="card">Cargando…</div></main></div><div id="toast"></div>
 <script>
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js');
-const T={resumen:{n:'📊 Resumen y balance'},alumnas:{n:'🎓 Alumnas',kw:'alumnas',req:'Nombre',fc:'Estado',foto:'ID Alumna'},
+const T={resumen:{n:'📊 Resumen y balance'},seg:{n:'📲 Seguimiento'},anotar:{n:'📝 Anotar pagos'},alumnas:{n:'🎓 Alumnas',kw:'alumnas',req:'Nombre',fc:'Estado',foto:'ID Alumna'},
 ingresos:{n:'🤸 Ingresos',kw:'ingresos',req:'Alumna',fc:'Tipo'},gastos:{n:'💸 Gastos',kw:'gastos',req:'Valor ($)',fc:'Categoría'},
 stock:{n:'👗 Catálogo',kw:'catálogo',req:'Código',fc:'Estado',foto:'Código',orden:['Código','Descripción','Talla','Color','Stock','Estado','Precio venta ($)']},merc:{n:'📦 Mercancía',ico:'📦',kw:['mercancia','marcancia'],req:'Código Prenda',fc:'Clasificación',foto:'Código Prenda'},
 exist:{n:'🧮 Existencias'},
@@ -663,7 +792,7 @@ const sinAsignar=ing.filter(r=>!String(r['ID Alumna (auto)']||'').startsWith('A-
 const K=(t,v,id,c='',sub='')=>`<div class="card kpi" onclick="ir('${id}')"><h4>${t}</h4><b class="${c}">${v}</b>${sub?`<small class="mu" style="display:block;margin:2px 0 0">${sub}</small>`:''}</div>`;
 const nom=a=>[a.Nombre,a.Apellidos].filter(Boolean).join(' ');
 const SEC=(n,t,exp)=>`<div class="sec"><span>${n}</span><div><h2>${t}</h2><p>${exp}</p></div></div>`;
-return `<div class="card intro">👋 <b>Aquí está todo el negocio en una sola pantalla.</b> Arriba ves cómo va la plata mes a mes, luego las alumnas y el inventario, y al final de dónde viene y a dónde se va el dinero. <b>Toca cualquier tarjeta, barra o mes</b> para ver el detalle.</div>
+return `<div class="card intro">👋 <b>Aquí está todo el negocio en una sola pantalla.</b> Arriba ves cómo va la plata mes a mes, luego las alumnas y el inventario, y al final de dónde viene y a dónde se va el dinero. <b>Toca cualquier tarjeta, barra o mes</b> para ver el detalle.<div style="margin-top:10px"><button class="seg on" onclick="compartirMes()">📤 Compartir resumen del mes</button> <button class="seg" onclick="tab='seg';pintar()">📲 ¿Quién falta por pagar?</button></div></div>
 ${agot||ult?`<div class="card" style="margin:10px 0;border-left:5px solid var(--bad);cursor:pointer" onclick="ir('stock','Estado','Agotado')">👗 Inventario: <b>${agot}</b> producto(s) agotado(s) y <b>${ult}</b> en su última unidad. Toca para verlos.</div>`:''}
 ${sinAsignar?`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ ${sinAsignar} ingreso(s) sin alumna reconocida. Revísalos en el Excel (celda roja en la columna Alumna).</div>`:''}
 ${SEC('1','💰 ¿Cómo va la plata?','<b>Entradas</b> = pagos de clases + ventas de mercancía. <b>Gastos</b> = lo que salió (hoja Gastos y compras de mercancía). <b>Balance</b> = entradas − gastos: si es verde, ese mes quedó plata; si es rojo, salió más de lo que entró. La inversión inicial (lo que se puso para abrir) se muestra aparte y no se resta.')}
@@ -684,28 +813,28 @@ function existencias(){const s=S.ex??={q:'',est:'',tipo:'',ord:'cod',det:''};
 const me=tabla('merc').rows,ve=tabla('ventas').rows,ca=hoja('catálogo')?tabla('stock').rows:[];
 const K=v=>String(v??'').trim().toUpperCase(),m={},malos=[],huer=[];
 me.forEach(r=>{const k=K(r['Código Prenda']);if(!k||k.startsWith('#')){malos.push(r);return}
-const x=m[k]??={'Código':k,Tipo:'',Talla:'',Color:'',Desc:'',ent:0,ven:0,costo:0,pv:0,mov:[]};
+const x=m[k]??={'Código':k,Tipo:'',Talla:'',Color:'',Desc:'',ent:0,ven:0,costo:0,pv:0,ing:0,ue:'',uv:'',mov:[]};const fe=String(r.Fecha||'').slice(0,10);if(fe>x.ue)x.ue=fe;
 x.Tipo=r.Tipo||x.Tipo;x.Talla=r.Talla||x.Talla;x.Color=r.Color||x.Color;x.Desc=String(r['Descripción']||x.Desc).trim();
 x.ent+=num(r['Cantidad (+)']);x.costo+=num(r['Costo Total ($)']);if(num(r['Precio venta']))x.pv=num(r['Precio venta']);
 x.mov.push({f:r.Fecha,t:'Entrada',id:r['ID Entrada'],c:num(r['Cantidad (+)'])})});
-ve.forEach(r=>{const k=K(r['Código Prenda']);if(!m[k]){huer.push(r);return}m[k].ven+=num(r['Cant. Vendida (-)']);
+ve.forEach(r=>{const k=K(r['Código Prenda']);if(!m[k]){huer.push(r);return}m[k].ven+=num(r['Cant. Vendida (-)']);m[k].ing+=num(r['Total Venta ($)']);const fv=String(r.Fecha||'').slice(0,10);if(fv>m[k].uv)m[k].uv=fv;
 m[k].mov.push({f:r.Fecha,t:'Venta',id:r['Ref Venta (Consecutivo)'],c:-num(r['Cant. Vendida (-)'])})});
 const cat={};ca.forEach(r=>cat[K(r['Código'])]=num(r.Stock));
-const L=Object.values(m).map(x=>{const ex=x.ent-x.ven,cu=x.ent?x.costo/x.ent:0;
-return{...x,ex,cu,vc:Math.max(ex,0)*cu,vv:Math.max(ex,0)*x.pv,est:ex<0?'Negativo':ex===0?'Agotado':ex===1?'Última unidad':'Disponible',
+const L=Object.values(m).map(x=>{const ex=x.ent-x.ven,cu=x.ent?x.costo/x.ent:0,gu=x.pv?x.pv-cu:null,ul=x.uv||x.ue,dq=ul?dias(ul):null;
+return{...x,ex,cu,gu,mg:x.pv?gu/x.pv*100:null,gan:x.ing-x.ven*cu,dq,quieto:ex>0&&dq!=null&&dq>60,vc:Math.max(ex,0)*cu,vv:Math.max(ex,0)*x.pv,est:ex<0?'Negativo':ex===0?'Agotado':ex===1?'Última unidad':'Disponible',
 cat:x['Código'] in cat?cat[x['Código']]:null}});
-const nat=(a,b)=>a['Código'].localeCompare(b['Código'],'es',{numeric:true});
+EXL=L;const nat=(a,b)=>a['Código'].localeCompare(b['Código'],'es',{numeric:true});
 const difs=L.filter(x=>x.cat!=null&&x.cat!==x.ex);
 const tipos=[...new Set(L.map(x=>x.Tipo).filter(Boolean))].sort();
 const pal=norm(s.q).split(/\s+/).filter(Boolean);
-let r=L.filter(x=>(!s.tipo||x.Tipo===s.tipo)&&(!s.est||(s.est==='con'?x.ex>0:s.est==='prob'?(x.ex<0||difs.includes(x)):x.est===s.est))
+let r=L.filter(x=>(!s.tipo||x.Tipo===s.tipo)&&(!s.est||(s.est==='con'?x.ex>0:s.est==='prob'?(x.ex<0||difs.includes(x)):s.est==='quieto'?x.quieto:x.est===s.est))
 &&(!pal.length||pal.every(p=>norm([x['Código'],x.Desc,x.Tipo,x.Talla,x.Color].join(' ')).includes(p))));
-r.sort(s.ord==='ex'?(a,b)=>b.ex-a.ex||nat(a,b):s.ord==='exa'?(a,b)=>a.ex-b.ex||nat(a,b):s.ord==='vv'?(a,b)=>b.vv-a.vv:nat);
+r.sort(s.ord==='ex'?(a,b)=>b.ex-a.ex||nat(a,b):s.ord==='exa'?(a,b)=>a.ex-b.ex||nat(a,b):s.ord==='vv'?(a,b)=>b.vv-a.vv:s.ord==='gan'?(a,b)=>b.gan-a.gan:nat);
 const tot=(a,c)=>a.reduce((t,x)=>t+x[c],0),uds=L.reduce((t,x)=>t+Math.max(x.ex,0),0);
 const B=(v,t)=>`<button class="bt" style="background:${s.est===v?'var(--a)':'#e2e8f0'};color:${s.est===v?'#fff':'var(--tx)'};border:0" onclick="S.ex.est='${v}';pintar()">${t}</button>`;
 const chip=e=>`<span class="chip${e==='Agotado'||e==='Negativo'?' r':e==='Última unidad'?' a':''}">${e}</span>`;
 const fch=v=>v?String(v).slice(0,10):'—';
-const det=x=>`<tr><td colspan="9" style="background:#f8fafc"><b>Movimientos de ${esc(x['Código'])}</b>
+const det=x=>`<tr><td colspan="11" style="background:#f8fafc"><b>Movimientos de ${esc(x['Código'])}</b>
 <table style="margin-top:6px"><tr><th>Fecha</th><th>Movimiento</th><th>Ref.</th><th>Cantidad</th><th>Saldo</th></tr>
 ${(()=>{let sal=0;return x.mov.slice().sort((a,b)=>String(a.f||'').localeCompare(String(b.f||''))).map(v=>{sal+=v.c;
 return `<tr><td>${fch(v.f)}</td><td>${v.t==='Entrada'?'🟢 Entrada':'🔴 Venta'}</td><td>${esc(v.id)}</td><td>${v.c>0?'+':''}${v.c}</td><td><b>${sal}</b></td></tr>`}).join('')})()}</table></td></tr>`;
@@ -719,19 +848,21 @@ return `<div class="g k">
 <div class="card kpi"><h4>Entradas / Vendidas</h4><b>${tot(L,'ent')} / ${tot(L,'ven')}</b><small class="mu">unidades en total</small></div>
 <div class="card kpi"><h4>Inventario a costo</h4><b>${fmt(tot(L,'vc'))}</b><small class="mu">lo que te costó lo que queda</small></div>
 <div class="card kpi"><h4>Inventario a precio de venta</h4><b class="pos">${fmt(tot(L,'vv'))}</b><small class="mu">si vendes todo lo que queda</small></div>
+<div class="card kpi" onclick="S.ex.ord='gan';pintar()"><h4>Ganancia en ventas</h4><b class="${tot(L,'gan')<0?'neg':'pos'}">${fmt(tot(L,'gan'))}</b><small class="mu">lo vendido menos lo que costó</small></div>
+<div class="card kpi" onclick="S.ex.est='quieto';pintar()"><h4>Prendas quietas</h4><b>${L.filter(x=>x.quieto).length}</b><small class="mu">con stock y sin venderse en 60+ días</small></div>
 <div class="card kpi" onclick="S.ex.est='Agotado';pintar()"><h4>Agotados / Última unidad</h4><b class="neg">${L.filter(x=>x.ex===0).length} / ${L.filter(x=>x.ex===1).length}</b></div></div>
 ${avisos}
-<div class="card"><h3>📦 Existencias por producto <small class="mu">(Entradas de Mercancía − Ventas · toca un producto para ver sus movimientos)</small></h3>
+<div class="card"><h3>📦 Existencias por producto <small class="mu">(Entradas de Mercancía − Ventas · toca un producto para ver sus movimientos · <b>Gana x unidad</b> = precio de venta − costo promedio · <b>Ganancia ventas</b> = lo que ya vendiste − lo que te costó)</small></h3>
 <div class="tb" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0">
 <span class="qw"><input id="qx" type="text" enterkeyhint="search" autocomplete="off" placeholder="🔍 Buscar código, descripción, talla, color…" value="${esc(s.q)}" oninput="S.ex.q=this.value;const p=this.selectionStart;pintar();const q=$('#qx');q.focus();q.setSelectionRange(p,p)">${s.q?`<button class="qclr" title="Borrar todo" aria-label="Borrar búsqueda" onclick="S.ex.q='';pintar();$('#qx').focus()">✕</button>`:''}</span>
 <select onchange="S.ex.tipo=this.value;pintar()"><option value="">Todos los tipos</option>${tipos.map(t=>`<option ${t===s.tipo?'selected':''}>${esc(t)}</option>`).join('')}</select>
-<select onchange="S.ex.ord=this.value;pintar()">${[['cod','Ordenar por código'],['ex','Más existencia primero'],['exa','Menos existencia primero'],['vv','Mayor valor primero']].map(([v,t])=>`<option value="${v}" ${v===s.ord?'selected':''}>${t}</option>`).join('')}</select></div>
-<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${B('','Todos')}${B('con','Con existencia')}${B('Última unidad','Última unidad')}${B('Agotado','Agotados')}${B('prob','Con problema')}</div>
+<select onchange="S.ex.ord=this.value;pintar()">${[['cod','Ordenar por código'],['ex','Más existencia primero'],['exa','Menos existencia primero'],['vv','Mayor valor primero'],['gan','Más ganancia primero']].map(([v,t])=>`<option value="${v}" ${v===s.ord?'selected':''}>${t}</option>`).join('')}</select></div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${B('','Todos')}${B('con','Con existencia')}${B('Última unidad','Última unidad')}${B('Agotado','Agotados')}${B('prob','Con problema')}${B('quieto','😴 Quietos +60 días')}<button class="bt" style="background:#22a94b;border:0" onclick="listaCompras()">🛒 Lista de compras</button></div>
 <p class="mu">${r.length} producto(s) · ${r.reduce((t,x)=>t+Math.max(x.ex,0),0)} unidades</p>
-<div class="tw"><table><thead><tr><th>Código</th><th>Descripción</th><th>Talla</th><th>Color</th><th>Entradas</th><th>Vendidas</th><th>Existencia</th><th>Estado</th><th>Valor venta</th></tr></thead><tbody>
+<div class="tw"><table><thead><tr><th>Código</th><th>Descripción</th><th>Talla</th><th>Color</th><th>Entradas</th><th>Vendidas</th><th>Existencia</th><th>Estado</th><th>Valor venta</th><th>Gana x unidad</th><th>Ganancia ventas</th></tr></thead><tbody>
 ${r.map(x=>`<tr style="cursor:pointer" data-k="${esc(x['Código'])}" onclick="S.ex.det=S.ex.det===this.dataset.k?'':this.dataset.k;pintar()">
 <td><b>${esc(x['Código'])}</b></td><td>${esc(x.Desc)}</td><td>${esc(x.Talla||'-')}</td><td>${esc(x.Color||'-')}</td>
-<td>${x.ent}</td><td>${x.ven}</td><td><b style="font-size:1.05rem">${x.ex}</b></td><td>${chip(x.est)}</td><td>${fmt(x.vv)}</td></tr>${s.det===x['Código']?det(x):''}`).join('')||'<tr><td colspan="9">Sin productos con ese filtro.</td></tr>'}
+<td>${x.ent}</td><td>${x.ven}</td><td><b style="font-size:1.05rem">${x.ex}</b></td><td>${chip(x.est)}${x.quieto?' <span class="chip a" title="Sin moverse hace '+x.dq+' días">😴 '+x.dq+' d</span>':''}</td><td>${fmt(x.vv)}</td><td>${x.gu==null?'<span class="mu">sin precio</span>':fmt(x.gu)+' <small class="mu">('+x.mg.toFixed(0)+'%)</small>'}</td><td class="${x.gan<0?'neg':''}">${fmt(x.gan)}</td></tr>${s.det===x['Código']?det(x):''}`).join('')||'<tr><td colspan="11">Sin productos con ese filtro.</td></tr>'}
 </tbody></table></div></div>`}
 // Las pestañas usan el MISMO nombre de la hoja del Excel; las hojas que no tienen pestaña propia también se muestran
 function nombres(){const usadas=new Set();for(const k of Object.keys(T))if(T[k].libre)delete T[k];
@@ -746,7 +877,7 @@ const val=v=>typeof v==='number'?(Math.abs(v)>=1000?Math.round(v).toLocaleString
 return `<div class="card"><h3>${esc(n)} <small class="mu">(tal como está en el Excel · solo lectura)</small></h3><div class="tw"><table><tbody>
 ${F.filter(f=>f.some(v=>v!=='')).map(f=>`<tr>${f.map((v,j)=>usa[j]?`<td>${val(v)}</td>`:'').join('')}</tr>`).join('')}</tbody></table></div></div>`}
 function vista(id){const t=T[id],s=S[id]??={q:'',fl:{},mes:'',sc:null,asc:1,n:120,vista:'',panel:false};s.fl??={};
-if(id==='exist')return existencias();if(t.libre)return libre(t.libre);if(id==='cont')return contable();
+if(id==='exist')return existencias();if(id==='seg')return seguimiento();if(id==='anotar')return anotar();if(t.libre)return libre(t.libre);if(id==='cont')return contable();
 let {cols,rows}=tabla(id);if(t.orden)cols=[...t.orden.filter(c=>cols.includes(c)),...cols.filter(c=>!t.orden.includes(c))];
 const fcol=cols.find(c=>/^Fecha/i.test(c)&&!/nacimiento/i.test(c));
 const dinero=cols.filter(c=>/\(\$\)|precio|valor/i.test(c)&&rows.some(x=>typeof x[c]==='number'));
@@ -785,10 +916,10 @@ ${nAct?`<div class="act">${Object.entries(s.fl).filter(([c,v])=>v).map(([c,v])=>
 <div class="res"><span class="chip">${r.length} de ${rows.length}</span>${dinero.map(c=>`<span class="chip g">${esc(titulo(c))}: <b>${fmt(sum(r,c))}</b></span>`).join('')}
 <span class="sp"></span>${hayF?`<button class="lnk" onclick="S['${id}']={...S['${id}'],q:'',fl:{},mes:''};pintar()">✕ Limpiar</button>`:''}
 <span class="segs">${vbtn('gr','📊 Gráfico')}${t.foto?vbtn('g','🖼️ Galería'):''}${vbtn('t','▦ Tarjetas')}${vbtn('l','☰ Tabla')}</span></div>
-${modo==='gr'?grafVista(id,r,fcol,md,filtrables,tk,s):modo==='g'&&t.foto?galeria():modo==='t'?`<div class="cards">${r.slice(0,s.n).map(x=>`<div class="it">${t.foto?`<div class="itf">${foto(x[t.foto])}</div>`:''}<div class="itb"><div class="ith"><b>${titulo1(x)}</b>${lado(x)}</div>
+${modo==='gr'?grafVista(id,r,fcol,md,filtrables,tk,s):modo==='g'&&t.foto?galeria():modo==='t'?`<div class="cards">${r.slice(0,s.n).map(x=>`<div class="it"${id==='alumnas'?` style="cursor:pointer" onclick="ficha(this.dataset.k)" data-k="${esc(x['ID Alumna'])}"`:''}>${t.foto?`<div class="itf">${foto(x[t.foto])}</div>`:''}<div class="itb"><div class="ith"><b>${titulo1(x)}</b>${lado(x)}</div>
 <dl>${C.filter(c=>c!=='Foto').map(c=>x[c]==null||x[c]===''?'':`<div><dt>${esc(titulo(c))}</dt><dd>${cell(c,x[c],x)}</dd></div>`).join('')}</dl></div></div>`).join('')||'<p class="mu">Sin resultados con estos filtros.</p>'}</div>`
 :`<div class="tw"><table><thead><tr>${C.map(c=>`<th onclick="orden('${id}',this.dataset.c)" data-c="${esc(c)}">${esc(titulo(c))}${s.sc===c?(s.asc>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead>
-<tbody>${r.slice(0,s.n).map(x=>`<tr>${C.map(c=>`<td>${cell(c,x[c],x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+<tbody>${r.slice(0,s.n).map(x=>`<tr${id==='alumnas'?` style="cursor:pointer" onclick="ficha(this.dataset.k)" data-k="${esc(x['ID Alumna'])}"`:''}>${C.map(c=>`<td>${cell(c,x[c],x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
 ${r.length>s.n?`<button class="more" onclick="S['${id}'].n+=200;pintar()">Ver más (${r.length-s.n} restantes)</button>`:''}</div>`}
 // ---- Gráficas (v12): ayudas comunes ----
 const MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -885,7 +1016,9 @@ const msj=[];
 if(racha>=2)msj.push(['🔥',`¡Llevas <b>${racha} meses seguidos</b> en positivo!`]);
 else if(ult[B]>=0)msj.push(['✅',`${mesL(ult.m)} va en positivo: <b class="pos">${fmt(ult[B])}</b>.`]);
 else msj.push(['💪',`${mesL(ult.m)} va en <b class="neg">${fmt(ult[B])}</b>${enCurso?' y el mes aún no termina':''}. ¡A remontar!`]);
-if(dE!=null)msj.push([dE>=0?'📈':'📉',`Las entradas ${Math.abs(dE)<0.5?'se mantuvieron':dE>=0?'subieron':'bajaron'} <b class="${dE>=0?'pos':'neg'}">${Math.abs(dE).toFixed(0)}%</b> frente a ${mesL(ant.m)}${enCurso?' (el mes actual sigue abierto)':''}.`]);
+const dia=new Date().getDate(),prevF=enCurso&&ant?entradasHasta(ant.m,dia):0,dF=prevF?(ult.e-prevF)/prevF*100:null;
+if(dF!=null)msj.push([dF>=0?'📈':'📉',`A esta fecha (día ${dia}) llevas <b>${fmt(ult.e)}</b> de entradas; en ${mesL(ant.m)} a esta misma fecha llevabas ${fmt(prevF)} (<b class="${dF>=0?'pos':'neg'}">${pctTxt(dF)}</b>).`]);
+else if(dE!=null)msj.push([dE>=0?'📈':'📉',`Las entradas ${Math.abs(dE)<0.5?'se mantuvieron':dE>=0?'subieron':'bajaron'} <b class="${dE>=0?'pos':'neg'}">${Math.abs(dE).toFixed(0)}%</b> frente a ${mesL(ant.m)}${enCurso?' (el mes actual sigue abierto)':''}.`]);
 if(best[B]>0)msj.push(['🏆',`Mejor mes: <b>${mesL(best.m)}</b> con ${fmt(best[B])} de balance.`]);
 if(bestE!==best&&bestE.e>0)msj.push(['💰',`Récord de entradas: <b>${mesL(bestE.m)}</b> con ${fmt(bestE.e)}.`]);
 if(inv>0)msj.push(['🎯',rec>=100?'¡Con el acumulado operativo ya se recuperó toda la inversión inicial!':`Con el acumulado operativo llevas <b>${rec.toFixed(1)}%</b> de la inversión inicial recuperada.`]);
@@ -909,7 +1042,7 @@ else cuerpo=`<div class="card" style="margin-bottom:14px"><h3>📊 Entradas vs $
 <div class="logros"><div><span>✅</span><b>${pos} de ${n}</b><small>meses en positivo</small></div><div><span>🔥</span><b>${racha}</b><small>${racha===1?'mes seguido':'meses seguidos'} en positivo</small></div><div><span>📊</span><b>${fmt(tot(B)/n)}</b><small>balance promedio por mes</small></div><div><span>💰</span><b>${fmt(bestE.e)}</b><small>récord de entradas (${mesC(bestE.m)})</small></div></div></div>`;
 return `<div class="card" style="margin-bottom:14px"><div class="ctl"><b>Ver el balance con:</b>${btn('op','Solo gastos operativos')}${btn('tot','Gastos totales')}<span class="sp"></span><span class="segs">${vb('g','📊 Gráfico')}${vb('t','▦ Tarjetas')}${vb('l','☰ Tabla')}</span></div>
 <p class="mu" style="margin-bottom:0;line-height:1.5"><b>Solo gastos operativos</b> = lo del día a día (gastos marcados "Operativo" + reposición de mercancía): dice si la academia se sostiene sola. <b>Gastos totales</b> = suma también los preoperativos y otros. En ninguno se resta la inversión inicial.</p></div>
-<div class="motiva">${msj.map(([e,t],i)=>`<div style="animation-delay:${i*70}ms"><span>${e}</span><p>${t}</p></div>`).join('')}</div>
+${metaMes(enCurso?ult.e:0)}<div class="motiva">${msj.map(([e,t],i)=>`<div style="animation-delay:${i*70}ms"><span>${e}</span><p>${t}</p></div>`).join('')}</div>
 <div class="g k">${K('Entradas',fmt(tot('e')),'pos','clases + ventas')}${K(v==='op'?'Gastos operativos':'Gastos totales',fmt(tot(G)),'neg',v==='op'?'operativos + reposición':'operativos + preoperativos + otros')}
 ${K('Balance '+(v==='op'?'operativo':'total'),fmt(tot(B)),tot(B)<0?'neg':'pos','acumulado hasta hoy')}${K('Meses en positivo',pos+' de '+n,pos*2>=n?'pos':'neg',racha>1?'🔥 racha de '+racha:'')}${K('Inversión inicial',fmt(inv),'','aparte: no se resta')}</div>
 ${cuerpo}
@@ -967,12 +1100,190 @@ ${s.rows.map(r=>fila(r,mx)).join('')}</div>`}).join('')}</div>
 <div><b>Balance neto:</b> el resultado de juntar la utilidad con lo invertido; dice si ya se recuperó la plata puesta.</div>
 <div><b>Barras:</b> el tamaño compara cada valor con el más grande de su sección; en rojo los negativos.</div></div></div>
 ${intro?`<p class="mu" style="color:#cbd5e1">ℹ️ ${esc(intro)}</p>`:''}`}
-const foto=(id,mini)=>!id?'':`<span class="fbt">${!mini&&F.has(id)?`<img class="av" loading="lazy" src="/foto/${id}?w=120&v=${F.get(id)}" onclick="zoom('${id}')">`:''}
+const foto=(id,mini)=>!id?'':`<span class="fbt" onclick="event.stopPropagation()">${!mini&&F.has(id)?`<img class="av" loading="lazy" src="/foto/${id}?w=120&v=${F.get(id)}" onclick="zoom('${id}')">`:''}
 <label class="chip cam" title="Tomar foto con la cámara">📸<input type="file" accept="image/*" capture="environment" hidden onchange="subirFoto('${id}',this.files[0])"></label>
 <label class="chip" title="Elegir de la galería">🖼️<input type="file" accept="image/*" hidden onchange="subirFoto('${id}',this.files[0])"></label>
 ${F.has(id)?`<span class="chip r" title="Borrar foto" onclick="borrarFoto('${id}')">✕</span>`:''}</span>`;
 function zoom(id,tit=''){const d=document.createElement('div');d.className='lb';
 d.innerHTML=`<figure><img src="/foto/${id}?v=${F.get(id)}"><figcaption><b>${esc(id)}</b> ${esc(tit)}</figcaption></figure><button aria-label="Cerrar">✕</button>`;d.onclick=()=>d.remove();document.body.appendChild(d)}
+// =================== v14: funciones nuevas ===================
+let EXL=[],AJ={};
+const fch=v=>v?String(v).slice(0,10):'—';
+const dias=f=>{const t=Date.parse(String(f||'').slice(0,10)+'T12:00:00');return isNaN(t)?null:Math.max(0,Math.floor((Date.now()-t)/864e5))};
+const nomA=a=>[a.Nombre,a.Apellidos].filter(Boolean).join(' ');
+const telCol=()=>{const h=hoja('alumnas');return h?h.cols.find(c=>/tel[eé]f|celular|whats|m[oó]vil|contacto/i.test(c)):null};
+const telDe=a=>{const c=telCol();if(!c)return '';let d=String(a[c]??'').replace(/\.0$/,'').replace(/\D/g,'');if(d.length===10&&d[0]==='3')d='57'+d;return d.length>=11&&d.length<=15?d:''};
+const waLink=(tel,txt)=>`https://wa.me/${tel}?text=${encodeURIComponent(txt)}`;
+function pagosPorAlumna(){const m={};tabla('ingresos').rows.forEach(r=>{const k=String(r['ID Alumna (auto)']||'');if(!k.startsWith('A-'))return;(m[k]??=[]).push(r)});
+Object.values(m).forEach(a=>a.sort((x,y)=>String(x.Fecha||'').localeCompare(String(y.Fecha||''))));return m}
+function modal(html){const d=document.createElement('div');d.className='lb';d.innerHTML=`<div class="mod">${html}<button class="modx" aria-label="Cerrar">✕</button></div>`;
+d.onclick=e=>{if(e.target===d||e.target.classList.contains('modx'))d.remove()};document.body.appendChild(d);return d}
+async function copiar(t){try{await navigator.clipboard.writeText(t);toast('✅ Copiado')}catch(e){toast('❌ No se pudo copiar: selecciona el texto y cópialo a mano',5000)}}
+async function guardarAjustes(o){try{const r=await fetch('/api/ajustes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});const j=await r.json().catch(()=>({}));
+if(!r.ok)throw new Error(j.detail||'No se pudo guardar');AJ=j;toast('✅ Guardado para todos los teléfonos');pintar()}catch(e){toast('❌ '+e.message,6000)}}
+
+// ---- Ficha de alumna ----
+function ficha(id){const a=tabla('alumnas').rows.find(x=>String(x['ID Alumna'])===String(id));if(!a){toast('No encontré esa alumna');return}
+const P=pagosPorAlumna()[id]||[],tot=P.reduce((s,r)=>s+num(r['Total ($)']),0),ul=P[P.length-1],d=ul?dias(ul.Fecha):null,tel=telDe(a);
+const meses=new Set(P.map(r=>String(r.Fecha||'').slice(0,7)).filter(Boolean)).size;
+const fuera=['ID Alumna','Nombre','Apellidos','Estado','Total pagado ($)'];
+const extra=Object.entries(a).filter(([c,v])=>v!=null&&v!==''&&c!=='nan'&&!OCULTAS.test(c)&&!fuera.includes(c));
+modal(`<div class="fich">${F.has(id)?`<img class="ficf" src="/foto/${esc(id)}?w=200&v=${F.get(id)}">`:'<div class="ficf noph">🎓</div>'}
+<div><h3>${esc(nomA(a))}</h3><small class="mu">${esc(id)}</small> ${a.Estado?`<span class="chip">${esc(a.Estado)}</span>`:''}</div></div>
+<div class="fk"><div><small>Total pagado</small><b class="pos">${fmt(tot)}</b></div><div><small>Pagos</small><b>${P.length}</b></div><div><small>Meses con pago</small><b>${meses}</b></div>
+<div><small>Último pago</small><b class="${d!=null&&d>35?'neg':''}">${ul?fch(ul.Fecha):'—'}</b>${d!=null?`<small>hace ${d} días</small>`:''}</div></div>
+${tel?`<a class="wa" target="_blank" rel="noopener" href="${waLink(tel,'Hola '+(a.Nombre||'')+' 👋')}">💬 Escribir por WhatsApp</a>`:telCol()?'<p class="mu">Sin teléfono válido en el Excel.</p>':''}
+<h4 style="margin:14px 0 6px">💳 Pagos (${P.length})</h4>${P.length?`<div class="tw" style="max-height:40vh"><table><tr><th>Fecha</th><th>Tipo</th><th>Método</th><th>Valor</th></tr>
+${P.slice().reverse().map(r=>`<tr><td>${fch(r.Fecha)}</td><td>${esc(r.Tipo||'')}</td><td>${esc(r['Método de Pago']||'')}</td><td><b>${fmt(num(r['Total ($)']))}</b></td></tr>`).join('')}</table></div>`:'<p class="mu">Todavía no tiene pagos registrados en Ingresos.</p>'}
+${extra.length?`<h4 style="margin:14px 0 6px">📋 Datos</h4><div class="it" style="display:block"><dl>${extra.map(([c,v])=>`<div><dt>${esc(titulo(c))}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`:''}`)}
+
+// ---- Seguimiento: quién no ha pagado y quién se está alejando ----
+function seguimiento(){const s=S.seg??={dias:45,edit:false};const al=tabla('alumnas').rows,P=pagosPorAlumna(),hoy=hoyM(),d=new Date(),pm=new Date(d.getFullYear(),d.getMonth()-1,1),
+ant=pm.getFullYear()+'-'+String(pm.getMonth()+1).padStart(2,'0');
+const L=al.map(a=>{const id=String(a['ID Alumna']),p=P[id]||[],ms=new Set(p.map(r=>String(r.Fecha||'').slice(0,7))),ul=p[p.length-1];
+ return{a,id,n:p.length,ul:ul?fch(ul.Fecha):'',d:ul?dias(ul.Fecha):null,este:ms.has(hoy),ant:ms.has(ant),tel:telDe(a)}});
+const az=(x,y)=>nomA(x.a).localeCompare(nomA(y.a),'es');
+const pend=L.filter(x=>x.ant&&!x.este).sort(az),lejos=L.filter(x=>x.d!=null&&x.d>s.dias&&!x.este&&!x.ant).sort((x,y)=>x.d-y.d),nunca=L.filter(x=>!x.n).sort(az),aldia=L.filter(x=>x.este).length;
+const mC=AJ.msg_cobro||'Hola {nombre} 👋, te recordamos que la mensualidad de {mes} en Pole Dance Rojas Sport está pendiente. ¡Te esperamos en clase! 💪';
+const mR=AJ.msg_regreso||'Hola {nombre} 👋, ¡te extrañamos en Pole Dance Rojas Sport! Hace {dias} días no te vemos. ¿Te apartamos un cupo esta semana? 💚';
+const fill=(t,x)=>t.replace(/\{nombre\}/g,x.a.Nombre||'').replace(/\{mes\}/g,mesL(hoy)).replace(/\{dias\}/g,x.d??'');
+const tc=telCol();
+const fila=(x,t)=>`<div class="sg"><div class="sgn" onclick="ficha(this.dataset.k)" data-k="${esc(x.id)}"><b>${esc(nomA(x.a))}</b><small>${x.ul?'Último pago '+x.ul+' · hace '+x.d+' días':'Sin pagos registrados'} · ${x.n} pago(s)</small></div>
+${t&&x.tel?`<a class="wa sm" target="_blank" rel="noopener" href="${waLink(x.tel,fill(t,x))}" title="Enviar mensaje por WhatsApp">💬 Escribir</a>`:t&&tc?'<span class="chip a" title="Revisa el teléfono en la hoja Alumnas">sin teléfono</span>':''}</div>`;
+const lista=(arr,t,vacio)=>arr.length?arr.map(x=>fila(x,t)).join(''):`<p class="mu">${vacio}</p>`;
+const B=v=>`<button class="seg sm${s.dias===v?' on':''}" onclick="S.seg.dias=${v};pintar()">${v} días</button>`;
+return `<div class="card intro">📲 <b>Seguimiento de alumnas.</b> Aquí ves quién falta por pagar este mes y quién lleva tiempo sin venir, para escribirles a tiempo. Toca un nombre para ver su ficha completa${tc?' o <b>💬 Escribir</b> para abrir WhatsApp con el mensaje listo':''}.</div>
+${tc?'':`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ Para los botones de WhatsApp agrega en la hoja <b>Alumnas</b> una columna llamada <b>Teléfono</b> con el celular (10 dígitos, ej. 3001234567) y vuelve a subir el Excel.</div>`}
+<div class="g k" style="margin-top:12px"><div class="card kpi" style="cursor:default"><h4>Al día este mes</h4><b class="pos">${aldia}</b><small class="mu">ya pagaron en ${mesL(hoy)}</small></div>
+<div class="card kpi" style="cursor:default"><h4>Pendientes</h4><b class="neg">${pend.length}</b><small class="mu">pagaron en ${mesL(ant)} y aún no este mes</small></div>
+<div class="card kpi" style="cursor:default"><h4>Se están alejando</h4><b>${lejos.length}</b><small class="mu">más de ${s.dias} días sin pagar</small></div>
+<div class="card kpi" style="cursor:default"><h4>Sin pagos</h4><b>${nunca.length}</b><small class="mu">registradas pero sin pagos</small></div></div>
+<div class="g c2"><div class="card"><h3>⏰ Pendientes de ${mesL(hoy)}</h3><p class="mu" style="margin-top:-6px">Pagaron el mes pasado y todavía no este mes. Al comienzo del mes es normal que salgan muchas.</p>${lista(pend,mC,'¡Nadie pendiente! 🎉')}</div>
+<div class="card"><h3>👋 Se están alejando</h3><div class="segs" style="margin:-4px 0 8px">${B(30)}${B(45)}${B(60)}${B(90)}</div><p class="mu" style="margin-top:0">Hace más de ${s.dias} días de su último pago. Un mensaje puede traerlas de vuelta.</p>${lista(lejos,mR,'Nadie en este grupo.')}</div>
+${nunca.length?`<div class="card"><h3>🆕 Registradas sin pagos</h3><p class="mu" style="margin-top:-6px">Están en la hoja Alumnas pero no tienen pagos en Ingresos.</p>${lista(nunca,'','')}</div>`:''}
+<div class="card"><h3>✉️ Mensajes de WhatsApp</h3><p class="mu" style="margin-top:-6px">Puedes cambiarlos. Usa <b>{nombre}</b>, <b>{mes}</b> y <b>{dias}</b> y la app los reemplaza por los datos de cada alumna.</p>
+${s.edit?`<label class="fsel">Recordatorio de pago<textarea id="mC" rows="3">${esc(mC)}</textarea></label><label class="fsel" style="margin-top:8px">Para las que se están alejando<textarea id="mR" rows="3">${esc(mR)}</textarea></label>
+<div class="ctl" style="margin-top:8px"><button class="seg on" onclick="S.seg.edit=false;guardarAjustes({msg_cobro:$('#mC').value,msg_regreso:$('#mR').value})">💾 Guardar</button><button class="seg" onclick="S.seg.edit=false;pintar()">Cancelar</button></div>`
+:`<div class="tips" style="flex-direction:column;align-items:stretch"><span>⏰ ${esc(mC)}</span><span>👋 ${esc(mR)}</span></div><button class="seg sm" style="margin-top:8px" onclick="S.seg.edit=true;pintar()">✏️ Cambiar mensajes</button>`}</div></div>`}
+
+// ---- Anotar pagos: pegar mensajes de WhatsApp y armar las filas de Ingresos ----
+function interpretar(txt){const h=hoja('ingresos');if(!h)return[];const cols=h.cols.filter(c=>c!=='nan'),man=cols.filter(c=>!/\(auto\)/i.test(c));
+const ing=tabla('ingresos').rows,al=tabla('alumnas').rows;
+const cId=man[0],cF=man.find(c=>/^fecha/i.test(c)),cA=man.find(c=>/^alumna/i.test(c)),cT=man.find(c=>/^tipo/i.test(c)),cM=man.find(c=>/m[eé]todo/i.test(c)),
+cV=man.find(c=>/total|valor|monto/i.test(c)&&/\$/.test(c))||man.find(c=>/total|valor|monto|precio/i.test(c)),cC=man.find(c=>/^cant/i.test(c));
+const ids=ing.map(r=>String(r[cId]??'')),ult=ids.map(v=>v.match(/^(.*?)(\d+)$/)).filter(Boolean).sort((a,b)=>+a[2]-+b[2]).pop();let sig=ult?+ult[2]:0;
+const nuevoId=()=>{sig++;return ult?ult[1]+String(sig).padStart(ult[2].length,'0'):''};
+const uniq=c=>[...new Set(ing.map(r=>r[c]).filter(Boolean).map(String))];
+const metodos=cM?uniq(cM):[],tipos=cT?uniq(cT):[];
+const nombreEnIng={};ing.forEach(r=>{const k=String(r['ID Alumna (auto)']||'');if(k.startsWith('A-')&&cA&&r[cA])nombreEnIng[k]=String(r[cA])});
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const pre=/^\[?(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})[,\s]/;
+let msgs=[];const lines=String(txt).split(/\r?\n/);
+if(lines.some(l=>pre.test(l.trim()))){lines.forEach(l=>{if(pre.test(l.trim())||!msgs.length)msgs.push(l);else msgs[msgs.length-1]+='\n'+l})}
+else msgs=String(txt).split(/\n\s*\n/);
+msgs=msgs.map(m=>m.trim()).filter(Boolean);
+const PALABRA=(t,w)=>new RegExp('(^|[^a-z])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z]|$)').test(t);
+return msgs.map(m=>{const v={},av=[];let t=m,fecha=null,quien='';
+ const pf=t.match(/^\[?(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}),?\s*([\d:]+\s*(?:[ap]\.?\s?m\.?)?)?\]?\s*(?:-\s*)?([^:\n]{2,40}):/i);
+ if(pf){quien=pf[3];t=t.slice(pf[0].length)}
+ const fm=m.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+ if(fm){let y=+fm[3];if(y<100)y+=2000;const dd=new Date(y,+fm[2]-1,+fm[1]);if(!isNaN(dd)&&+fm[2]<=12)fecha=iso(dd)}
+ if(!fecha){const dd=new Date();if(/\bayer\b/i.test(t))dd.setDate(dd.getDate()-1);fecha=iso(dd);av.push('fecha de hoy (el mensaje no traía fecha)')}
+ const tn=norm(t),todo=norm(quien+' '+t);
+ // valor
+ const sinF=t.replace(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/g,' ').replace(/\b\d{1,2}:\d{2}\b/g,' ').replace(/\b3\d{9}\b/g,' ');
+ let val=null;const mm=sinF.match(/\$?\s?\d{1,3}(?:[.,]\d{3})+(?![\d])/);
+ if(mm)val=+mm[0].replace(/[^\d]/g,'');else{const k=sinF.match(/(\d+(?:[.,]\d+)?)\s*(mil|k)\b/i);if(k)val=Math.round(parseFloat(k[1].replace(',','.'))*1000);
+ else{const n=(sinF.match(/\b\d{4,7}\b/g)||[]).map(Number).filter(x=>x>=5000);if(n.length)val=n[0]}}
+ // método
+ let met='';for(const x of metodos)if(tn.includes(norm(x))){met=x;break}
+ if(!met){const SIN=[['nequi',['nequi']],['daviplata',['daviplata','davi plata']],['efectivo',['efectivo','cash','en mano']],['transferencia',['transferencia','transf','bancolombia','consign']]];
+  for(const[k,ws]of SIN)if(ws.some(w=>tn.includes(w))){met=metodos.find(x=>norm(x).includes(k))||k[0].toUpperCase()+k.slice(1);break}}
+ // tipo
+ let tip='';let best=0;for(const x of tipos){const ws=norm(x).split(/\s+/).filter(w=>w.length>=4),hit=ws.filter(w=>tn.includes(w.slice(0,Math.max(4,w.length-2)))).length;if(hit>best){best=hit;tip=x}}
+ // alumna
+ const sc=al.map(a=>{const nn=norm(a.Nombre||'').split(/\s+/).filter(w=>w.length>=3),aa=norm(a.Apellidos||'').split(/\s+/).filter(w=>w.length>=3);
+  return{a,p:nn.filter(w=>PALABRA(todo,w)).length*2+aa.filter(w=>PALABRA(todo,w)).length}}).filter(x=>x.p>=2).sort((x,y)=>y.p-x.p);
+ let alu=null;if(sc.length&&(sc.length===1||sc[0].p>sc[1].p))alu=sc[0].a;else if(sc.length)av.push('varias alumnas posibles: '+sc.slice(0,3).map(x=>nomA(x.a)).join(', '));
+ if(cId)v[cId]=nuevoId();if(cF)v[cF]=fecha;if(cA)v[cA]=alu?(nombreEnIng[String(alu['ID Alumna'])]||nomA(alu)):'';if(cT)v[cT]=tip;if(cM)v[cM]=met;if(cV)v[cV]=val??'';if(cC&&cC!==cV)v[cC]=1;
+ if(!alu&&!sc.length)av.push('no reconocí la alumna');if(val==null)av.push('no encontré el valor');if(!met)av.push('falta método de pago');if(!tip)av.push('falta tipo');
+ return{v,av,orig:m}})}
+function anotar(){const s=S.an??={txt:'',filas:null};const h=hoja('ingresos'),hn=Object.keys(D).find(n=>norm(n).includes('ingresos'))||'Ingresos';
+const man=h?h.cols.filter(c=>c!=='nan'&&!/\(auto\)/i.test(c)):[];
+const tabl=()=>`<div class="card" style="margin-top:12px"><h3>✅ Filas listas (${s.filas.length})</h3><p class="mu" style="margin-top:-6px">Revisa y corrige tocando cualquier celda. Lo amarillo falta o está por confirmar.</p>
+<div class="tw"><table><thead><tr>${man.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
+${s.filas.map((f,i)=>`<tr>${man.map(c=>`<td contenteditable="true" class="${f.v[c]===''||f.v[c]==null?'vac':''}" oninput="S.an.filas[${i}].v[this.dataset.c]=this.textContent;this.classList.toggle('vac',!this.textContent.trim())" data-c="${esc(c)}">${esc(f.v[c]??'')}</td>`).join('')}</tr>
+${f.av.length?`<tr><td colspan="${man.length}" class="avn">⚠️ ${esc(f.av.join(' · '))}<br><small>«${esc(f.orig.slice(0,140))}${f.orig.length>140?'…':''}»</small></td></tr>`:''}`).join('')}</tbody></table></div>
+<div class="ctl" style="margin-top:10px"><button class="seg on" onclick="copiarFilas()">📋 Copiar filas para pegar en Excel</button></div>
+<p class="mu" style="line-height:1.5">Se copian estas columnas, en este orden: <b>${man.map(esc).join(' · ')}</b>. En el Excel ubícate en la primera columna de una fila vacía de <b>${esc(hn)}</b> y pega. <b>Ojo:</b> si en tu hoja hay columnas con fórmula en medio de estas, pega por partes para no borrar las fórmulas. Las columnas "(auto)" se llenan solas.</p></div>`;
+return `<div class="card intro">📝 <b>Anotar pagos desde WhatsApp.</b> Copia los mensajes de pago (uno o varios) y pégalos aquí. La app reconoce la alumna, el valor, la fecha, el método de pago y el tipo, y arma las filas con las columnas de tu hoja <b>${esc(hn)}</b>. Tú revisas y las pegas en el Excel: <b>la app no cambia el Excel por su cuenta</b>.</div>
+<div class="card" style="margin-top:12px"><textarea id="wtxt" rows="7" style="width:100%;padding:12px;border:1.5px solid #cbd5e1;border-radius:14px;font-size:.9rem" placeholder="Ejemplo:&#10;[29/11/26, 3:15 p. m.] Ana Ruiz: Hola, ya te pagué la mensualidad, 150.000 por Nequi">${esc(s.txt)}</textarea>
+<div class="ctl" style="margin-top:8px"><button class="seg on" onclick="S.an.txt=$('#wtxt').value;S.an.filas=interpretar(S.an.txt);pintar();if(!S.an.filas.length)toast('No encontré mensajes en el texto')">✨ Organizar</button><button class="seg" onclick="S.an={txt:'',filas:null};pintar()">Limpiar</button></div></div>
+${s.filas&&s.filas.length?tabl():''}`}
+
+function copiarFilas(){const h=hoja('ingresos'),man=h.cols.filter(c=>c!=='nan'&&!/\(auto\)/i.test(c));
+copiar(S.an.filas.map(f=>man.map(c=>String(f.v[c]??'').replace(/[\t\n]/g,' ')).join('\t')).join('\n'))}
+// ---- Meta del mes ----
+function metaMes(e){const meta=num(AJ.meta),d=new Date(),dm=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),dia=d.getDate();
+if(S.metaEdit||!meta)return `<div class="card" style="margin-bottom:14px"><h3>🎯 Meta de entradas del mes</h3><p class="mu" style="margin-top:-6px">Escribe cuánto quieres que entre este mes (clases + ventas) y la app te muestra cómo vas. Se guarda para todos los teléfonos.</p>
+<div class="ctl"><input id="metav" type="number" inputmode="numeric" min="0" step="10000" value="${meta||''}" placeholder="Ej: 3000000" style="padding:10px 14px;border:1.5px solid #cbd5e1;border-radius:30px;font-size:.95rem;flex:1;min-width:150px">
+<button class="seg on" onclick="S.metaEdit=false;guardarAjustes({meta:+$('#metav').value||0})">💾 Guardar meta</button>${meta?'<button class="seg" onclick="S.metaEdit=false;pintar()">Cancelar</button>':''}</div></div>`;
+const p=e/meta*100,proy=dia?e/dia*dm:0,falta=Math.max(0,meta-e);
+return `<div class="card" style="margin-bottom:14px"><h3>🎯 Meta de ${mesL(hoyM())}: ${fmt(meta)} <button class="lnk" onclick="S.metaEdit=true;pintar()">✏️ cambiar</button></h3>
+<div class="rec"><i style="width:${Math.min(100,p)}%"></i><b>${p.toFixed(0)}% · ${fmt(e)}</b></div>
+<p style="font-size:.88rem;line-height:1.5">${p>=100?'🎉 <b>¡Meta cumplida!</b>':`Faltan <b>${fmt(falta)}</b> y quedan <b>${dm-dia}</b> días (unos ${fmt(falta/Math.max(1,dm-dia))} por día).`} Al ritmo de este mes terminarías en <b class="${proy>=meta?'pos':'neg'}">${fmt(proy)}</b>.</p></div>`}
+// entradas (clases + ventas) de un mes hasta cierto día, para comparar "a la misma fecha"
+function entradasHasta(m,dia){const ok=r=>{const f=String(r.Fecha||'');return f.startsWith(m)&&+f.slice(8,10)<=dia};
+return tabla('ingresos').rows.filter(ok).reduce((s,r)=>s+num(r['Total ($)']),0)+tabla('ventas').rows.filter(ok).reduce((s,r)=>s+num(r['Total Venta ($)']),0)}
+
+// ---- Compartir el resumen de un mes ----
+function datosMes(m){const L=datosBal(),x=L.find(y=>y.m===m)||{e:0,cl:0,ve:0,gT:0,bT:0};const ing=tabla('ingresos').rows,P=pagosPorAlumna();
+const enMes=r=>String(r.Fecha||'').startsWith(m),ids=new Set(ing.filter(enMes).map(r=>String(r['ID Alumna (auto)']||'')).filter(k=>k.startsWith('A-')));
+const nuevas=[...ids].filter(k=>String((P[k]||[])[0]?.Fecha||'').startsWith(m)).length,uds=tabla('ventas').rows.filter(enMes).reduce((s,r)=>s+num(r['Cant. Vendida (-)']),0);
+return{m,e:x.e,cl:x.cl,ve:x.ve,g:x.gT,b:x.bT,al:ids.size,nuevas,uds}}
+function textoMes(d){return `📊 Pole Dance Rojas Sport — ${mesL(d.m)}${d.m===hoyM()?' (en curso)':''}
+🟢 Entradas: ${fmt(d.e)} (clases ${fmt(d.cl)} · ventas ${fmt(d.ve)})
+🔴 Gastos: ${fmt(d.g)}
+${d.b<0?'🔻':'✅'} Balance del mes: ${fmt(d.b)}
+🎓 Alumnas que pagaron: ${d.al} (nuevas: ${d.nuevas})
+🛒 Prendas vendidas: ${d.uds}`}
+function compartirMes(m){const ms=datosBal().map(x=>x.m).reverse();if(!ms.length){toast('No hay meses con datos');return}m=m||ms[0];const d=datosMes(m);
+document.querySelectorAll('.lb').forEach(x=>x.remove());
+modal(`<h3>📤 Compartir resumen del mes</h3><select class="gsel" style="margin:10px 0;padding:8px" onchange="compartirMes(this.value)">${ms.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mesL(x)}</option>`).join('')}</select>
+<pre class="pre">${esc(textoMes(d))}</pre><p class="mu">Gastos = todos los gastos del mes (sin la inversión inicial).</p>
+<div class="ctl"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoMes(d))}">💬 Enviar por WhatsApp</a><button class="seg" onclick="copiar(this.dataset.t)" data-t="${esc(textoMes(d))}">📋 Copiar</button><button class="seg on" onclick="imagenMes('${m}')">🖼️ Imagen</button></div>`)}
+async function imagenMes(m){const d=datosMes(m),c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');
+const g=x.createLinearGradient(0,0,1080,1350);g.addColorStop(0,'#070b24');g.addColorStop(.55,'#0f1a4a');g.addColorStop(1,'#123a3a');x.fillStyle=g;x.fillRect(0,0,1080,1350);
+const logo=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src='/icono/192.png?v=3'});
+if(logo){x.fillStyle='#fff';x.beginPath();x.roundRect(80,80,150,150,32);x.fill();x.drawImage(logo,90,90,130,130)}
+x.fillStyle='#fff';x.font='bold 58px system-ui,sans-serif';x.fillText('Pole Dance Rojas Sport',260,150);x.fillStyle='#86efac';x.font='600 44px system-ui,sans-serif';
+x.fillText('Resumen de '+mesL(m)+(m===hoyM()?' (en curso)':''),260,212);
+const fila=(y,t,v,col,sub)=>{x.fillStyle='#ffffff';x.beginPath();x.roundRect(80,y,920,170,28);x.fill();x.fillStyle='#64748b';x.font='600 34px system-ui,sans-serif';x.fillText(t,120,y+60);
+ x.fillStyle=col;x.font='bold 66px system-ui,sans-serif';x.fillText(v,120,y+135);if(sub){x.fillStyle='#64748b';x.font='30px system-ui,sans-serif';x.textAlign='right';x.fillText(sub,960,y+135);x.textAlign='left'}};
+fila(300,'🟢 Entradas',fmt(d.e),'#15803d','clases '+cmp(d.cl)+' · ventas '+cmp(d.ve));fila(500,'🔴 Gastos',fmt(d.g),'#dc2626','sin inversión inicial');
+fila(700,'⚖️ Balance del mes',fmt(d.b),d.b<0?'#dc2626':'#15803d','');fila(900,'🎓 Alumnas que pagaron',String(d.al),'#1e3a8a','nuevas: '+d.nuevas+' · prendas vendidas: '+d.uds);
+x.fillStyle='#cbd5e1';x.font='28px system-ui,sans-serif';x.fillText('Generado el '+new Date().toLocaleDateString('es-CO'),80,1270);
+c.toBlob(async b=>{const f=new File([b],'Resumen_'+m+'.png',{type:'image/png'});
+ try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Resumen '+mesL(m)});return}}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=f.name;a.click();toast('✅ Imagen descargada')},'image/png')}
+
+// ---- Lista de compras ----
+function listaCompras(){const L=EXL.filter(x=>x.ex<=1).sort((a,b)=>a.ex-b.ex||b.ven-a.ven);
+if(!L.length){toast('🎉 No hay productos agotados ni en última unidad');return}
+const t='🛒 Lista de compras — Pole Dance Rojas Sport ('+new Date().toLocaleDateString('es-CO')+')\n'+L.map(x=>`• ${x['Código']} ${x.Desc}${x.Talla&&x.Talla!=='-'?' · talla '+x.Talla:''}${x.Color&&x.Color!=='-'?' · '+x.Color:''} — quedan ${Math.max(0,x.ex)} (se han vendido ${x.ven})`).join('\n');
+modal(`<h3>🛒 Lista de compras</h3><p class="mu">Productos agotados o en su última unidad, primero los que más se venden.</p><pre class="pre">${esc(t)}</pre>
+<div class="ctl"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">💬 Enviar por WhatsApp</a><button class="seg" onclick="copiar(this.dataset.t)" data-t="${esc(t)}">📋 Copiar</button></div>`)}
+
+// ---- Respaldos del Excel ----
+async function respaldos(){let j;try{j=await api('/api/respaldos')}catch(e){toast('❌ '+e.message,6000);return}
+if(!j.nube){modal('<h3>🗂️ Respaldos</h3><p>Los respaldos solo existen con la memoria permanente (Cloudinary) activa.</p>');return}
+const fd=f=>{const t=new Date(f);return isNaN(t)?f:t.toLocaleString('es-CO',{timeZone:'America/Bogota',dateStyle:'medium',timeStyle:'short'})};
+modal(`<h3>🗂️ Respaldos del Excel</h3><p class="mu">Cada vez que se sube un Excel queda aquí una copia con fecha. Si un día subes uno equivocado, <b>descarga</b> o <b>restaura</b> una versión anterior. Restaurar no borra nada: el Excel actual también queda guardado como respaldo.</p>
+${j.lista.length?`<div class="rsp">${j.lista.map((x,i)=>`<div class="sg"><div class="sgn" style="cursor:default"><b>${fd(x.fecha)}</b>${i===0?' <span class="chip">el más reciente</span>':''}<small>${(x.bytes/1024).toFixed(0)} KB</small></div>
+<a class="seg sm" href="/respaldo/${encodeURIComponent(x.id)}" style="text-decoration:none">⬇️</a><button class="seg sm" data-id="${esc(x.id)}" data-f="${esc(fd(x.fecha))}" onclick="restaurar(this.dataset.id,this.dataset.f)">♻️ Restaurar</button></div>`).join('')}</div>`:'<p class="mu">Todavía no hay respaldos.</p>'}`)}
+async function restaurar(id,f){if(!confirm('¿Volver al Excel del '+f+'?\nTodos los teléfonos verán esa versión.'))return;toast('Restaurando…',60000);
+try{const r=await fetch('/api/respaldos/'+encodeURIComponent(id)+'/restaurar',{method:'POST'});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||'No se pudo restaurar');
+document.querySelectorAll('.lb').forEach(x=>x.remove());await cargar();toast('✅ Excel del '+f+' restaurado')}catch(e){toast('❌ '+e.message,6000)}}
 // ---- Recortar foto antes de subirla (v14): mover con el dedo, pellizcar o barra para acercar, girar y elegir forma ----
 function recortar(file){return new Promise(fin=>{const url=URL.createObjectURL(file),img=new Image();
 img.onerror=()=>{URL.revokeObjectURL(url);toast('❌ No se pudo abrir esa imagen');fin(null)};
@@ -1023,6 +1334,7 @@ async function api(u){const r=await fetch(u);if(r.status===401){location.href='/
 if(!r.ok)throw new Error((await r.json()).detail);return r.json()}
 async function cargar(){try{D=(await api('/api/datos')).hojas;nombres();if(!T[tab])tab='resumen';
 try{F=new Map(Object.entries(await api('/api/fotos')))}catch(e){}
+try{AJ=await api('/api/ajustes')}catch(e){}
 try{const e=await api('/api/estado');VER=e.version;$('#salir').hidden=!e.clave;
 $('#mem').innerHTML=e.memoria==='nube'&&e.nube&&!e.nube.ok?`<span class="mem no" title="${esc(e.nube.detalle)}">⚠️ Cloudinary rechaza la clave · cloud: ${esc(e.nube.cloud)} · key termina en ${esc(e.nube.key_final)} · secret de ${e.nube.secret_largo} caracteres, termina en ${esc(e.nube.secret_final)}</span>`
 :e.memoria==='nube'?'<span class="mem ok">☁️ Memoria permanente activa</span>'
