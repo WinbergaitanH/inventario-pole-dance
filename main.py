@@ -1176,7 +1176,7 @@ let EXL=[],AJ={};
 const fch=v=>v?String(v).slice(0,10):'—';
 const dias=f=>{const t=Date.parse(String(f||'').slice(0,10)+'T12:00:00');return isNaN(t)?null:Math.max(0,Math.floor((Date.now()-t)/864e5))};
 const nomA=a=>[a.Nombre,a.Apellidos].filter(Boolean).join(' ');
-const telCol=()=>{const h=hoja('alumnas');return h?h.cols.find(c=>/tel[eé]f|celular|whats|m[oó]vil|contacto/i.test(c)):null};
+const telCol=()=>{const h=hoja('alumnas');return h?h.cols.find(c=>/^cel\b|tel[eé]f|celular|whats|m[oó]vil|contacto/i.test(c)):null};
 const telDe=a=>{const c=telCol();if(!c)return '';let d=String(a[c]??'').replace(/\.0$/,'').replace(/\D/g,'');if(d.length===10&&d[0]==='3')d='57'+d;return d.length>=11&&d.length<=15?d:''};
 const waLink=(tel,txt)=>`https://wa.me/${tel}?text=${encodeURIComponent(txt)}`;
 function pagosPorAlumna(){const m={};tabla('ingresos').rows.forEach(r=>{const k=String(r['ID Alumna (auto)']||'');if(!k.startsWith('A-'))return;(m[k]??=[]).push(r)});
@@ -1213,6 +1213,8 @@ return al.map(a=>{const id=String(a['ID Alumna']),p=P[id]||[],ms=new Set(p.map(r
  const sit=!p.length?'Sin pagos':este?'Al día':d>U?'Alejándose':antM?'Pendiente este mes':'Sin pagar este mes';
  const niv=d==null||d<=U?'':d>=U*2?'r':d>=U*1.4?'n':'a';
  return{a,id,n:p.length,ul:ul?fch(ul.Fecha):'',d,este,ant:antM,tel:telDe(a),g,rompe,sit,niv}})}
+let SEGH={};
+function verGrupo(k){const g=SEGH[k];if(!g)return;modal(`<h3>${g[0]}</h3><p class="mu" style="margin:4px 0 10px">${g[1]} Toca un nombre para ver su ficha.</p>${g[2]}`)}
 const chipDias=x=>x.niv?`<span class="dch ${x.niv}">${x.niv==='r'?'🔴':x.niv==='n'?'🟠':'🟡'} ${x.d} días</span>`:'';
 function seguimiento(){const s=S.seg??={edit:false};const L=infoAlumnas(),U=diasAlerta(),hoy=hoyM(),t=new Date(),pm=new Date(t.getFullYear(),t.getMonth()-1,1),
 ant=pm.getFullYear()+'-'+String(pm.getMonth()+1).padStart(2,'0');
@@ -1228,16 +1230,24 @@ const fila=(x,m,extra='')=>`<div class="sg"><div class="sgn" onclick="ficha(this
 <small>${x.ul?'Último pago '+x.ul+' · hace '+x.d+' días':'Sin pagos registrados'} · ${x.n} pago(s)${x.g?' · paga cada ~'+x.g+' días':''}</small>${extra}</div>
 ${m&&x.tel?`<a class="wa sm" target="_blank" rel="noopener" href="${waLink(x.tel,fill(m,x))}" title="Enviar mensaje por WhatsApp">💬 Escribir</a>`:m&&tc?'<span class="chip a" title="Revisa el teléfono en la hoja Alumnas">sin teléfono</span>':''}</div>`;
 const lista=(arr,m,vacio,ex)=>arr.length?arr.map(x=>fila(x,m,ex?ex(x):'')).join(''):`<p class="mu">${vacio}</p>`;
+// listas para abrir al tocar cada tarjeta de arriba
+const exR=x=>`<small class="neg">⚠️ Normalmente paga cada ~${x.g} días y ya lleva ${x.d} (${(x.d/x.g).toFixed(1)} veces su ritmo)</small>`;
+const alD=L.filter(x=>x.este).sort((x,y)=>String(y.ul).localeCompare(String(x.ul)));
+SEGH={rompe:['🚨 Rompieron su ritmo','Pagaban con regularidad (3 pagos o más) y hoy llevan bastante más tiempo del que acostumbran.',lista(rompe,mR,'Ninguna alumna regular se ha atrasado. 🎉',exR)],
+lejos:['👋 Se están alejando',`Más de ${U} días desde su último pago. Primero las más alejadas.`,lista(lejos,mR,'Nadie en este grupo.')],
+pend:[`⏰ Pendientes de ${mesL(hoy)}`,`Pagaron en ${mesL(ant)} y todavía no en ${mesL(hoy)}.`,lista(pend,mC,'¡Nadie pendiente! 🎉')],
+aldia:['✅ Al día',`Ya pagaron en ${mesL(hoy)}. Primero las que pagaron más reciente.`,lista(alD,'','Nadie ha pagado todavía este mes.')],
+nunca:['🆕 Registradas sin pagos','Están en la hoja Alumnas pero no tienen pagos en Ingresos.',lista(nunca,'','Todas tienen al menos un pago. 🎉')]};
 const QB=v=>`<button class="seg sm${U===v?' on':''}" onclick="guardarAjustes({dias_alerta:${v}})">${v} días</button>`;
-return `<div class="card intro">📲 <b>Seguimiento de alumnas.</b> Primero salen las que más atención necesitan. Toca un nombre para ver su ficha${tc?' o <b>💬 Escribir</b> para abrir WhatsApp con el mensaje listo':''}.<br>
+return `<div class="card intro">📲 <b>Seguimiento de alumnas.</b> Primero salen las que más atención necesitan. <b>Toca cualquier tarjeta de arriba</b> para ver quiénes son, o toca un nombre para ver su ficha${tc?' o <b>💬 Escribir</b> para abrir WhatsApp con el mensaje listo':''}.<br>
 <span class="dch a">🟡 más de ${U} días</span> <span class="dch n">🟠 más de ${Math.round(U*1.4)} días</span> <span class="dch r">🔴 más de ${U*2} días</span> sin pagar.</div>
 ${tc?'':`<div class="card" style="margin:10px 0;border-left:5px solid var(--warn)">⚠️ Para los botones de WhatsApp agrega en la hoja <b>Alumnas</b> una columna llamada <b>Teléfono</b> con el celular (10 dígitos, ej. 3001234567) y vuelve a subir el Excel.</div>`}
 <div class="g k" style="margin-top:12px">
-<div class="card kpi" style="cursor:default;border-top:5px solid var(--bad)"><h4>🚨 Rompieron su ritmo</h4><b class="neg">${rompe.length}</b><small class="mu">eran regulares y ahora se atrasaron</small></div>
-<div class="card kpi" style="cursor:default"><h4>👋 Se están alejando</h4><b>${lejos.length}</b><small class="mu">más de ${U} días sin pagar</small></div>
-<div class="card kpi" style="cursor:default"><h4>⏰ Pendientes</h4><b>${pend.length}</b><small class="mu">pagaron en ${mesL(ant)}, aún no en ${mesL(hoy)}</small></div>
-<div class="card kpi" style="cursor:default"><h4>✅ Al día</h4><b class="pos">${aldia}</b><small class="mu">ya pagaron este mes</small></div>
-<div class="card kpi" style="cursor:default"><h4>🆕 Sin pagos</h4><b>${nunca.length}</b><small class="mu">registradas sin ningún pago</small></div></div>
+<div class="card kpi" onclick="verGrupo('rompe')" style="border-top:5px solid var(--bad)"><h4>🚨 Rompieron su ritmo</h4><b class="neg">${rompe.length}</b><small class="mu">eran regulares y ahora se atrasaron</small></div>
+<div class="card kpi" onclick="verGrupo('lejos')"><h4>👋 Se están alejando</h4><b>${lejos.length}</b><small class="mu">más de ${U} días sin pagar</small></div>
+<div class="card kpi" onclick="verGrupo('pend')"><h4>⏰ Pendientes</h4><b>${pend.length}</b><small class="mu">pagaron en ${mesL(ant)}, aún no en ${mesL(hoy)}</small></div>
+<div class="card kpi" onclick="verGrupo('aldia')"><h4>✅ Al día</h4><b class="pos">${aldia}</b><small class="mu">ya pagaron este mes</small></div>
+<div class="card kpi" onclick="verGrupo('nunca')"><h4>🆕 Sin pagos</h4><b>${nunca.length}</b><small class="mu">registradas sin ningún pago</small></div></div>
 <div class="card" style="margin-bottom:14px"><h3>🔔 ¿Desde cuántos días sin pagar quieres la alerta?</h3><p class="mu" style="margin-top:-6px">Ahora: <b>${U} días</b>. Se guarda para todos los teléfonos.</p>
 <div class="ctl">${QB(30)}${QB(45)}${QB(60)}${QB(90)}<input id="diasA" type="number" inputmode="numeric" min="7" max="365" placeholder="Otro" style="width:90px;padding:7px 10px;border:1.5px solid #cbd5e1;border-radius:20px">
 <button class="seg sm" onclick="const v=+$('#diasA').value;if(v>=7&&v<=365)guardarAjustes({dias_alerta:v});else toast('Escribe un número entre 7 y 365')">Guardar</button></div></div>
