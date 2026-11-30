@@ -814,7 +814,7 @@ ${SEC('2','🎓 Alumnas e inventario','Cuántas alumnas tienes, cuántas llegaro
 <div class="g k">${KD('Alumnas',al.length,'alumnas','','registradas en el Excel')}${KD('Nuevas / Recurrentes',nuevas+' / '+rec,'alumnas','','primera vez / repiten')}${KD('Unidades en stock',sum(st,'Stock'),'exStock','',st.length+' productos')}${KD('Valor activos',fmt(sum(ac,'Valor Total ($)')),'activos','','equipos y muebles')}</div>
 ${SEC('3','🔎 ¿De dónde viene y a dónde va el dinero?','Cada barra muestra el total acumulado de todos los meses. Sirve para ver qué deja más plata (tipo de clase, método de pago) y en qué se gasta más. Toca una barra para ver los registros.')}
 <div class="g c2"><div class="card"><h3>💸 Gastos por categoría</h3>${barras(group(ga,'Categoría','Valor ($)'),'gastos','Categoría',1)}</div>
-${tipoClaseCard(ing)}
+${descCard(ing)}
 <div class="card"><h3>💳 Ingresos por método de pago</h3>${barras(group(ing,'Método de Pago','Total ($)'),'ingresos','Método de Pago',1)}</div>
 <div class="card"><h3>🎓 Alumnas por estado</h3>${barras(group(al.map(a=>({...a,Estado:a.Estado||'Sin pagos'})),'Estado'),'alumnas','Estado')}</div>
 <div class="card"><h3>🏆 Alumnas que más han pagado</h3>${barras(al.map(a=>[nom(a),num(a['Total pagado ($)'])]).sort((a,b)=>b[1]-a[1]),'alumnas','',1)}</div>
@@ -902,7 +902,7 @@ const filtrables=cols.filter(c=>{const u=vals(c);return c==='Situación'?u.size>
 const meses=fcol?[...new Set(rows.map(x=>String(x[fcol]||'').slice(0,7)).filter(Boolean))].sort().reverse():[];
 // búsqueda flexible: sin tildes, sin mayúsculas, cada palabra puede estar en cualquier columna
 const pal=norm(s.q).split(/\s+/).filter(Boolean);
-const okF=x=>Object.entries(s.fl).every(([c,v])=>!v||(v==='(vacío)'?(x[c]==null||x[c]===''):String(x[c]??'')===v));
+const okF=x=>Object.entries(s.fl).every(([c,v])=>!v||(v==='(vacío)'?(x[c]==null||x[c]===''):norm(String(x[c]??'').trim())===norm(String(v).trim())));
 let r=rows.filter(x=>okF(x)&&(!s.mes||String(x[fcol]||'').startsWith(s.mes))&&(!pal.length||(t=>pal.every(p=>t.includes(p)))(norm(Object.values(x).join(' ')))));
 if(s.sc)r.sort((a,b)=>((a[s.sc]??'')>(b[s.sc]??'')?1:-1)*s.asc);
 const C=t.foto?['Foto',...cols]:cols,fc=t.fc;
@@ -1163,6 +1163,18 @@ ${ln('− Lo que costaron las prendas vendidas',-cv,'Costo promedio de cada cód
 ${ln('= Ganancia real en prendas',ve-cv,'Lo que de verdad dejó la venta de ropa.',1,ve-cv<0?'neg':'pos')}
 ${ln(fuera>=0?'Plata en ropa que aún no ha vuelto (puesto − ventas)':'Las ventas ya superaron lo puesto en ropa',Math.abs(fuera),fuera>=0?'Por eso no la ves en caja: está convertida en prendas.':'Ya volvió toda la plata de la ropa y sobró esto.')}
 ${ln('📦 Prendas sin vender (al costo)',bod,`Ahí está esa plata.${vv?` Si se venden todas al precio de venta, entrarían unos <b>${fmt(vv)}</b>.`:''}`,1)}</div>`}
+// ---- v14g: ingresos por DESCRIPCIÓN (más detallado que Tipo); junta variantes de mayúsculas/espacios ----
+function descCol(){const h=hoja('ingresos');return h?(h.cols.find(c=>/^descripci/i.test(c))||'Tipo'):'Tipo'}
+function porDescripcion(ing){const dc=descCol(),m={};ing.forEach(r=>{const raw=String(r[dc]??'').trim(),k=norm(raw)||'(sin descripción)';
+ const x=m[k]??={nom:raw||'(sin descripción)',n:0,v:0,tipos:{}};x.n++;x.v+=num(r['Total ($)']);const tp=String(r.Tipo||'(sin tipo)').trim();x.tipos[tp]=(x.tipos[tp]||0)+1});
+ return{dc,items:Object.values(m).sort((a,b)=>b.v-a.v||b.n-a.n)}}
+function descCard(ing){const{dc,items}=porDescripcion(ing),{es}=promoInfo(),mx=Math.max(...items.map(x=>x.v),1),tot=items.reduce((s,x)=>s+x.v,0);
+const P=ing.filter(es),sp=sum(P,'Total ($)');
+const filas=items.map(x=>{const tp=Object.entries(x.tipos).sort((a,b)=>b[1]-a[1]),cort=/cortes/i.test(x.nom);
+ return `<div class="br" onclick="ir('ingresos',this.dataset.c,this.dataset.k)" data-c="${esc(dc)}" data-k="${esc(x.nom)}"><span title="${esc(x.nom)}">${cort?'🎁 ':''}${esc(x.nom)}</span><i style="width:${x.v/mx*45}%"></i><em>${fmt(x.v)}</em></div>
+<small class="mu" style="display:block;margin:-4px 0 7px 4px">${x.n} pago(s)${x.v&&tot?' · '+(x.v/tot*100).toFixed(0)+'% de las clases':''}${cort?' · sin cobro':''} · tipo: ${tp.map(([k,n])=>esc(k)+(tp.length>1?' ('+n+')':'')).join(', ')}</small>`}).join('');
+return `<div class="card"><h3>🤸 Ingresos por descripción</h3><p class="mu" style="margin-top:-6px">Según la columna <b>${esc(dc)}</b> de Ingresos. Toca una para ver esos pagos.</p>${filas||'<p class="mu">Sin datos</p>'}
+<div class="pz2"><div><small>🎁 Con promoción (2x1)</small><b>${fmt(sp)}</b><small>${P.length} pago(s)</small></div><div><small>💵 Sin promoción</small><b>${fmt(tot-sp)}</b><small>${ing.length-P.length} pago(s)</small></div></div></div>`}
 // ---- v14b: promoción 2x1 en ingresos ----
 function promoInfo(){const h=hoja('ingresos'),pc=h?h.cols.find(c=>/promo|2\s*x\s*1|descuento/i.test(c)):null;
 const es=r=>{if(pc){const v=norm(r[pc]??'').trim();return !!v&&!/^(no|0|false|ninguna?|n\/a|-|sin promocion)$/.test(v)}
@@ -1187,7 +1199,7 @@ const grande=(rows,n=10)=>tablaMini(['Fecha','Categoría','Concepto','Valor'],ro
 if(k==='entradas'){const pm=[...ing.map(r=>({m:r['Método de Pago'],v:num(r['Total ($)'])})),...ve.map(r=>({m:r['Método Pago'],v:num(r['Total Venta ($)'])}))];
  h=`<h3>🟢 Entradas: ${fmt(t('e'))}</h3><p class="mu">Clases y paquetes ${fmt(t('cl'))} + ventas de mercancía ${fmt(t('ve'))}</p>
  ${H4('📅 Mes a mes')}${tablaMini(['Mes','Clases','Ventas','Total'],L.map(x=>[mesC(x.m),fmt(x.cl),fmt(x.ve),`<b>${fmt(x.e)}</b>`]))}
- ${H4('🤸 Clases por tipo')}${barrasD(group(ing,'Tipo','Total ($)'))}${H4('💳 Por método de pago (clases + ventas)')}${barrasD(group(pm,'m','v'))}
+ ${H4('🤸 Clases por descripción')}${tablaMini(['Descripción','Pagos','Valor'],porDescripcion(ing).items.map(x=>[esc(x.nom),x.n,fmt(x.v)]))}${H4('💳 Por método de pago (clases + ventas)')}${barrasD(group(pm,'m','v'))}
  ${H4('👗 Prendas que más dinero dejaron en ventas')}${barrasD(group(ve.map(r=>({k:(r['Código Prenda']||'')+' · '+String(r['Descripción']||'').trim(),v:num(r['Total Venta ($)'])})),'k','v'))}
  <div class="ctl">${irBtn('ingresos','Ver hoja Ingresos')}${irBtn('ventas','Ver hoja Ventas')}</div>`}
 else if(k==='gastos'){const op=ga.filter(r=>/^operativo/i.test(cc(r))),otG=ga.filter(r=>!INV.test(cc(r))&&!/^operativo/i.test(cc(r))&&!/preoperativo/i.test(cc(r))),otA=ac.filter(r=>!INV.test(String(r['Clasificación']||''))),rep=me.filter(r=>!INV.test(String(r['Clasificación']||'')));
