@@ -127,7 +127,7 @@ async def inicio(app):
     ajustes_desde_nube()
     yield
 
-app = FastAPI(title="Pole Dance Rojas Sport", version="14.0.0", lifespan=inicio)
+app = FastAPI(title="Pole Dance Rojas Sport", version="14.1.0", lifespan=inicio)
 
 
 # =====================================================================  Clave de acceso
@@ -914,7 +914,9 @@ const nAct=Object.values(s.fl).filter(Boolean).length,hayF=s.q||s.mes||nAct;
 const nomMes=m=>{const[y,mm]=m.split('-');return['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+mm-1]+' '+y};
 const tk=['Descripción','Concepto / Descripción','Alumna','Nombre del Activo','Concepto','Nombre'].find(c=>cols.includes(c))||cols[0];
 const titulo1=x=>esc(x[tk]??'')+(tk==='Nombre'&&x.Apellidos?' '+esc(x.Apellidos):'');
-const md=dinero.find(c=>/total|valor|precio venta/i.test(c))||dinero[dinero.length-1];
+// v14h: los valores unitarios (precio/valor/costo unitario) no se suman: solo se muestran los totales
+const sumables=dinero.filter(c=>!/unitari/i.test(c));
+const md=sumables.find(c=>/total/i.test(c))||sumables.find(c=>/valor|precio venta/i.test(c))||sumables[sumables.length-1];
 const lado=x=>md&&typeof x[md]==='number'?`<span class="monto${id==='gastos'?' neg':''}">${fmt(x[md])}</span>`:'';
 const sel=(c)=>{const o=[...vals(c)].sort((a,b)=>a===VAC?1:b===VAC?-1:a.localeCompare(b,'es',{numeric:true}));
  return `<label class="fsel"><span>${esc(titulo(c))}</span><select onchange="S['${id}'].fl['${esc(c)}']=this.value;S['${id}'].n=120;pintar()"><option value="">Todos</option>${o.map(v=>`<option ${s.fl[c]===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`};
@@ -929,7 +931,7 @@ ${meses.length?`<select aria-label="Mes" onchange="S['${id}'].mes=this.value;pin
 ${filtrables.length?`<button class="seg${s.panel||nAct?' on':''}" onclick="S['${id}'].panel=!S['${id}'].panel;pintar()">⚙️ Filtros${nAct?' ('+nAct+')':''}</button>`:''}</div>
 ${s.panel?`<div class="fpanel">${filtrables.map(sel).join('')}</div>`:''}
 ${nAct?`<div class="act">${Object.entries(s.fl).filter(([c,v])=>v).map(([c,v])=>`<span class="chip g">${esc(titulo(c))}: <b>${esc(v)}</b> <a onclick="S['${id}'].fl['${esc(c)}']='';pintar()">✕</a></span>`).join('')}</div>`:''}
-${(LASTR[id]={r,fcol,filtrables,tk},'')}<div class="res"><span class="chip ck" onclick="detCol('${id}','')">${r.length} de ${rows.length} ›</span>${dinero.map(c=>`<span class="chip g ck" onclick="detCol('${id}',this.dataset.c)" data-c="${esc(c)}">${esc(titulo(c))}: <b>${fmt(sum(r,c))}</b> ›</span>`).join('')}
+${(LASTR[id]={r,fcol,filtrables,tk},'')}<div class="res"><span class="chip ck" onclick="detCol('${id}','')">${r.length} de ${rows.length} ›</span>${sumables.map(c=>`<span class="chip g ck" onclick="detCol('${id}',this.dataset.c)" data-c="${esc(c)}">${esc(titulo(c))}: <b>${fmt(sum(r,c))}</b> ›</span>`).join('')}
 <span class="sp"></span>${hayF?`<button class="lnk" onclick="S['${id}']={...S['${id}'],q:'',fl:{},mes:''};pintar()">✕ Limpiar</button>`:''}
 <span class="segs">${vbtn('gr','📊 Gráfico')}${t.foto?vbtn('g','🖼️ Galería'):''}${vbtn('t','▦ Tarjetas')}${vbtn('l','☰ Tabla')}</span></div>
 ${modo==='gr'?grafVista(id,r,fcol,md,filtrables,tk,s):modo==='g'&&t.foto?galeria():modo==='t'?`<div class="cards">${r.slice(0,s.n).map(x=>`<div class="it"${id==='alumnas'?` style="cursor:pointer" onclick="ficha(this.dataset.k)" data-k="${esc(x['ID Alumna'])}"`:''}>${t.foto?`<div class="itf">${foto(x[t.foto])}</div>`:''}<div class="itb"><div class="ith"><b>${titulo1(x)}</b>${lado(x)}</div>
