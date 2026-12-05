@@ -127,7 +127,7 @@ async def inicio(app):
     ajustes_desde_nube()
     yield
 
-app = FastAPI(title="Pole Dance Rojas Sport", version="14.1.0", lifespan=inicio)
+app = FastAPI(title="Pole Dance Rojas Sport", version="14.2.0", lifespan=inicio)
 
 
 # =====================================================================  Clave de acceso
@@ -915,7 +915,9 @@ const nomMes=m=>{const[y,mm]=m.split('-');return['ene','feb','mar','abr','may','
 const tk=['Descripción','Concepto / Descripción','Alumna','Nombre del Activo','Concepto','Nombre'].find(c=>cols.includes(c))||cols[0];
 const titulo1=x=>esc(x[tk]??'')+(tk==='Nombre'&&x.Apellidos?' '+esc(x.Apellidos):'');
 // v14h: los valores unitarios (precio/valor/costo unitario) no se suman: solo se muestran los totales
-const sumables=dinero.filter(c=>!/unitari/i.test(c));
+// v14i: en Ventas e Ingresos Pole solo se suman las columnas de TOTAL (no precios por unidad, valor de la clase, etc.)
+const soloTot=(id==='ventas'||id==='ingresos')&&dinero.some(c=>/total/i.test(c));
+const sumables=dinero.filter(c=>!/unitari|\bunit\b|unit\.|x unidad|por unidad/i.test(c)&&(!soloTot||/total/i.test(c)));
 const md=sumables.find(c=>/total/i.test(c))||sumables.find(c=>/valor|precio venta/i.test(c))||sumables[sumables.length-1];
 const lado=x=>md&&typeof x[md]==='number'?`<span class="monto${id==='gastos'?' neg':''}">${fmt(x[md])}</span>`:'';
 const sel=(c)=>{const o=[...vals(c)].sort((a,b)=>a===VAC?1:b===VAC?-1:a.localeCompare(b,'es',{numeric:true}));
